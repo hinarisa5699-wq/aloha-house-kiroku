@@ -156,7 +156,7 @@ function renderToday(){ try{ if(D.day&&D.day.meals) dayCachePut(D.date,D.day); }
   renderTodaySch();
   $('#todayList').innerHTML=D.residents.map(r=>{
     const sch=schOf(r.id); const notes=D.day.notes.filter(n=>n['利用者ID']===r.id).length; const nx=extOf(r.id).length;
-    return `<div class="res" data-id="${r.id}"><div class="room">${esc(r['部屋'])}</div><div class="nm">${esc(r['氏名'])}<small>${esc(sch.map(s=>fmtSch(s)).join('／'))}${notes?`　様子${notes}件`:''}${nx?`　記録${nx}件`:''}</small><div class="badges">${mcBadge(r.id)}${bowelBadge(r.id)}</div></div><div class="chips">${[['朝食','朝'],['昼食','昼'],['夕食','夕']].map(([m,l])=>chip(mealOf(r.id,m),l)).join('')}</div><button type="button" class="mcbtn" data-mc="${r.id}" title="モーニングコール">☎<span>モーニング<br>コール</span></button></div>`;
+    return `<div class="res" data-id="${r.id}"><div class="room">${esc(r['部屋'])}</div><div class="nm">${esc(r['氏名'])}<small>${esc(sch.map(s=>fmtSch(s)).join('／'))}${notes?`　様子${notes}件`:''}${nx?`　記録${nx}件`:''}</small><div class="badges">${mcBadge(r.id)}${bowelBadge(r.id)}${urineBadge(r.id)}</div></div><div class="chips">${[['朝食','朝'],['昼食','昼'],['夕食','夕']].map(([m,l])=>chip(mealOf(r.id,m),l)).join('')}</div><button type="button" class="mcbtn" data-mc="${r.id}" title="モーニングコール">☎<span>モーニング<br>コール</span></button></div>`;
   }).join('');
   $$('#todayList .res').forEach(el=>el.onclick=()=>openEntry(el.dataset.id));
   $$('#todayList [data-mc]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openMC(b.dataset.mc); });
@@ -419,6 +419,20 @@ $('#saveBowel').onclick=async()=>{ const r=D.cur; const v=segVal('bowel'); if(!v
     if(v==='あり') api('saveDiary',{record:{id:'n-'+saved.id,'日付':rec['日付'],'時刻':rec['時刻'],'利用者ID':r.id,'氏名':r['氏名'],'種別':'排泄','内容':'排便'+rec['内容'],'記入者':staff,'出所':'様子記録'}}).catch(()=>{});
     segSet('bowel',''); $$('#bowelSt button').forEach(x=>x.classList.remove('on')); $('#bowelStWrap').classList.add('hide'); $('#bowelTime').value=''; renderBowel(); renderToday(); toast('排便を記録しました'); }
   catch(e){ toast('失敗: '+e.message); } finally{ b.disabled=false; } };
+// ----- 尿破棄（バルーンなど）：時刻と量（ml）。今日の回数と合計を出す 2026/11/30 -----
+const urineToday=rid=>D.day.notes.filter(n=>n['利用者ID']===rid&&n['種別']==='尿破棄');
+const urineMlOf=n=>Number((String(n['内容']||'').match(/(\d+)\s*ml/)||[])[1])||0;
+function urineBadge(rid){ const l=urineToday(rid); if(!l.length) return ''; const sum=l.reduce((t,n)=>t+urineMlOf(n),0); return `<span class="bd ok">尿破棄 ${l.length}回・計${sum}ml</span>`; }
+function renderUrine(){ const r=D.cur; if(!r||!$('#urineList')) return; const l=urineToday(r.id).sort((a,b)=>(a['時刻']||'').localeCompare(b['時刻']||''));
+  $('#urineNow').innerHTML=urineBadge(r.id); $('#urineList').innerHTML=l.map(n=>`<div class="n"><div class="m">${esc(n['時刻']||'')} 尿破棄　${esc(n['記入者'])} <button class="btn danger" data-udel="${n.id}" style="padding:1px 8px;font-size:11px;float:right">削除</button></div>${esc(n['内容'])}</div>`).join('');
+  $$('#urineList [data-udel]').forEach(b=>b.onclick=async()=>{ if(!confirm('削除しますか？')) return; try{ await api('saveNote',{record:{id:b.dataset.udel,_delete:true}}); api('saveDiary',{record:{id:'n-'+b.dataset.udel,_delete:true}}).catch(()=>{}); D.day.notes=D.day.notes.filter(x=>x.id!==b.dataset.udel); renderUrine(); renderToday(); }catch(e){ toast('失敗: '+e.message); } }); }
+if($('#saveUrine')) $('#saveUrine').onclick=async()=>{ const r=D.cur; const staff=$('#staff').value; if(!staff) return toast('記入者を選んでください');
+  const ml=parseInt($('#urineMl').value,10); if(!(ml>0)) return toast('量（ml）を入れてください');
+  const n=new Date(); const memo=$('#urineMemo').value.trim(); const rec={'日付':D.date,'時刻':$('#urineTime').value||`${pad(n.getHours())}:${pad(n.getMinutes())}`,'利用者ID':r.id,'氏名':r['氏名'],'種別':'尿破棄','内容':`${ml}ml${memo?'　'+memo:''}`,'記入者':staff};
+  const b=$('#saveUrine'); b.disabled=true; try{ const saved=await api('saveNote',{record:rec}); D.day.notes.push(saved); LSs('hc_staff_at',String(Date.now()));
+    api('saveDiary',{record:{id:'n-'+saved.id,'日付':rec['日付'],'時刻':rec['時刻'],'利用者ID':r.id,'氏名':r['氏名'],'種別':'排泄','内容':'尿破棄 '+rec['内容'],'記入者':staff,'出所':'様子記録'}}).catch(()=>{});
+    $('#urineTime').value=''; $('#urineMl').value=''; $('#urineMemo').value=''; renderUrine(); renderToday(); toast('尿破棄を記録しました'); }
+  catch(e){ toast('失敗: '+e.message); } finally{ b.disabled=false; } };
 function renderStaffSel(){ const cur=LS('hc_staff')||''; $('#staff').innerHTML='<option value="">（選択）</option>'+D.staff.map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join(''); $('#form').innerHTML=D.forms.map(f=>`<option>${esc(f)}</option>`).join(''); }
 function renderEntry(){
   const r=D.cur; if(!r) return;
@@ -431,7 +445,7 @@ function renderEntry(){
   $('#form').value=m['食事形態']||r['食事形態']||D.forms[0]; if(!$('#form').value) $('#form').selectedIndex=0;
   const syms=(m['症状']||'').split(',').filter(Boolean); $$('#sym button').forEach(b=>b.classList.toggle('on',syms.includes(b.dataset.v)));
   $$('#serve button').forEach(b=>b.classList.toggle('on',m[b.dataset.k]==='あり')); // 配膳・下膳 2026/11/27
-  $('#memo').value=m['備考']||''; $('#staffPrev').textContent=m['記入者']?`（この食事の前回の記入者：${m['記入者']}）`:''; ['staple','side','soup'].forEach(pkSync); staffLock(); renderBowel();
+  $('#memo').value=m['備考']||''; $('#staffPrev').textContent=m['記入者']?`（この食事の前回の記入者：${m['記入者']}）`:''; ['staple','side','soup'].forEach(pkSync); staffLock(); renderBowel(); renderUrine();
   $('#delMeal').style.display=m.id?'':'none';
   renderInfo();
   renderNotes();

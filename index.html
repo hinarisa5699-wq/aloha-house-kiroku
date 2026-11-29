@@ -248,7 +248,7 @@ table.kv th{background:var(--head-bg)}
 @media print{ body.print-diary .gyomu h2{font-size:15pt} body.print-diary .gt{font-size:9.5pt} body.print-diary .gn{font-size:9.5pt} body.print-diary .gt tr{page-break-inside:avoid} body.print-diary .gt th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact} }
 
 /* 閲覧のみ 2026/11/22 */
-body.ro #ocBtn,body.ro #saveMeal,body.ro #delMeal,body.ro #saveNote,body.ro #saveBowel,body.ro .mcbtn,body.ro [data-dadd],body.ro [data-kk],body.ro #infoEdit,body.ro #gAdd,body.ro .lockmsg,body.ro .staffbox,body.ro [data-del],body.ro [data-ddel],body.ro [data-bdel]{display:none!important}
+body.ro #ocBtn,body.ro #saveMeal,body.ro #delMeal,body.ro #saveNote,body.ro #saveBowel,body.ro #saveUrine,body.ro [data-udel],body.ro .mcbtn,body.ro [data-dadd],body.ro [data-kk],body.ro #infoEdit,body.ro #gAdd,body.ro .lockmsg,body.ro .staffbox,body.ro [data-del],body.ro [data-ddel],body.ro [data-bdel]{display:none!important}
 body.ro nav.tabs button[data-p="set"]{display:none}
 /* 閲覧のみ：予定の登録・お金の予定・予定の変更/削除・基本ページの編集・取込記録の削除も出さない 2026/11/29 */
 body.ro #p-sch > .card:first-child,body.ro #moneyCard,body.ro #p-sch [data-edit],body.ro #p-sch .btn.danger,body.ro #p-base [data-edit],body.ro [data-x],body.ro #extList .danger{display:none!important}
@@ -310,6 +310,15 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
     <div class="field hide" id="bowelStWrap"><div class="lb"><span>便の状態（あてはまるものを押す）</span></div><div class="seg sym" id="bowelSt"></div></div>
     <button class="btn pri" id="saveBowel">排便を記録</button>
     <div class="notes" id="bowelList"></div>
+  </div>
+  <!-- 尿破棄（バルーンなど）：何時に何ml捨てたか 2026/11/30 -->
+  <div class="card lockable" id="urineCard">
+    <div class="row" style="align-items:center"><h2 style="margin:0;flex:1">尿破棄（バルーンなど）</h2><span id="urineNow"></span></div>
+    <div class="field" style="margin-top:8px"><div class="lb"><span>時刻と量</span></div>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><input type="time" id="urineTime" style="width:110px"><input type="number" id="urineMl" min="0" max="3000" step="10" inputmode="numeric" placeholder="量" style="width:100px"> ml
+      <input id="urineMemo" placeholder="色・におい・浮遊物など（あれば）" style="flex:1;min-width:160px"></div></div>
+    <button class="btn pri" id="saveUrine">尿破棄を記録</button>
+    <div class="notes" id="urineList"></div>
   </div>
   <div class="card" id="infoCard">
     <div class="row" style="align-items:center"><h2 style="margin:0;flex:1">基本情報・関係先</h2><button class="btn" id="infoMore" style="flex:none">基本ページ</button><button class="btn" id="infoEdit" style="flex:none">編集</button></div>
@@ -513,7 +522,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 <div class="toast" id="toast"></div>
 <script src="parsers.js?v=mv20261127d"></script>
 <script src="kiroku.js?v=mv20261127d"></script>
-<script src="app.js?v=mv20261129c"></script>
+<script src="app.js?v=mv20261130a"></script>
 <script src="base.js?v=mv20261127d"></script>
 <script src="money.js?v=r8118"></script>
 </body>
