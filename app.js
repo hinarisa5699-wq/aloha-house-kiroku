@@ -817,12 +817,36 @@ async function importLineFile(f, st, ym, opts){ opts=opts||{};
 }
 // ===== アロハ業務ポータルのトークの取り込み（AI）2026/11/25 =====
 // ポータルの「アロハハウス」グループ・入居者の担当グループと、入居者の名前が出てくるトークを読み、LINEと同じしくみで予定・日誌・記録に入れる（どこまで読んだかは月ごとに覚える）
+// ===== ポータルの「入退院・区変など」→ 予定と個人日誌へ（読むたびに同じ月の分を置き換え・ポータルで直した/消したものも反映）2026/11/29 =====
+async function syncPortalIdou(){
+  const list=await portalApi('houseIdou',{names:D.allResidents.map(r=>r['氏名'])});
+  const byName=new Map(D.allResidents.map(r=>[normName(r['氏名']),r]));
+  const now=new Date(); const yms=new Set(); for(let k=-1;k<=2;k++){ const d=new Date(now.getFullYear(),now.getMonth()+k,1); yms.add(`${d.getFullYear()}-${pad(d.getMonth()+1)}`); }
+  const minYm=[...yms].sort()[0]; const rows=[]; let diary=0;
+  const kindOf=k=>k==='入院'?'入院':k==='退院'?'退院':'その他';
+  const md=s=>s?`${Number(s.slice(5,7))}/${Number(s.slice(8,10))}`:'';
+  let sig={}; try{ sig=JSON.parse(LS('hc_idou_sig')||'{}'); }catch(e){}
+  for(const x of (list||[])){ const r=byName.get(normName(x.userName)); if(!r||!/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')) continue;
+    const memo=String(x.memo||'').replace(/\s+/g,' ').trim(); const done=x.status==='済'?'（済）':'';
+    if(x.date.slice(0,7)>=minYm){ rows.push({'日付':x.date,'利用者ID':r.id,'氏名':r['氏名'],'種別':kindOf(x.kind),'開始':'','終了':'','内容':`【${x.kind}】${x.until?`〜${md(x.until)} `:''}${memo}${done}`,'担当':''}); }
+    if(x.until&&/^\d{4}-\d{2}-\d{2}$/.test(x.until)&&x.until.slice(0,7)>=minYm){ const lab=x.kind==='入院'?'退院予定':x.kind==='ショート'?'ショート終わり':x.kind+'終わり';
+      rows.push({'日付':x.until,'利用者ID':r.id,'氏名':r['氏名'],'種別':x.kind==='入院'?'退院':'その他','開始':'','終了':'','内容':`【${lab}】${memo}${done}`,'担当':''}); }
+    // 個人日誌：その日の日誌に1件（内容が変わったときだけ書き直す）
+    if(x.date.slice(0,7)>=minYm){ const text=`【${x.kind}】${md(x.date)}${x.until?`〜${md(x.until)}`:''} ${memo}${done}（ポータルの入退院・区変に${x.by||''}さんが登録）`; const id='idou-'+x.id;
+      if(sig[id]!==text){ await api('saveDiary',{record:{id,'日付':x.date,'時刻':'','利用者ID':r.id,'氏名':r['氏名'],'種別':'入退院・区変','内容':text,'記入者':x.by||'ポータル','出所':'ポータル'}}); sig[id]=text; diary++; } } }
+  rows.forEach(r=>yms.add(r['日付'].slice(0,7)));
+  const by={}; [...yms].forEach(ym=>by[ym]=[]); rows.forEach(r=>by[r['日付'].slice(0,7)].push(r));
+  let n=0; for(const [ym,l] of Object.entries(by)){ if(ym<minYm) continue; const a=await api('importSchedules',{ym,source:'ポータル入退院',rows:l}); n+=a.added||0; }
+  LSs('hc_idou_sig',JSON.stringify(sig));
+  return {sch:n,diary};
+}
 async function importPortalTalk(){ const st=$('#ptStatus'); if(!st) return;
+  let idouMsg=''; try{ st.textContent='ポータルの入退院・区変を読んでいます…'; const a=await syncPortalIdou(); idouMsg=`入退院・区変：予定${a.sch}件・日誌${a.diary}件（新しく・直したもの）`; }catch(e){ idouMsg='入退院・区変：読めませんでした（'+e.message+'）'; }
   try{ st.textContent='ポータルのトークを読んでいます…';
     const now=new Date(); const from=new Date(now.getFullYear(),now.getMonth()-1,1);
     const names=D.residents.map(r=>r['氏名']);
     const list=await portalApi('houseTalk',{names,since:from.getTime()});
-    if(!list||!list.length){ st.innerHTML='<span style="font-weight:700;color:#1f7a3a">✓ 確認済み</span>　入居者に関するトークはありませんでした'; stampImport(['ポータル']); return; }
+    if(!list||!list.length){ st.innerHTML='<span style="font-weight:700;color:#1f7a3a">✓ 確認済み</span>　入居者に関するトークはありませんでした<div>'+esc(idouMsg)+'</div>'; stampImport(['ポータル']); return; }
     const WDJ='日月火水木金土'; const byYm={};
     list.sort((a,b)=>a.at-b.at).forEach(m=>{ const d=new Date(m.at); const ym=`${d.getFullYear()}-${pad(d.getMonth()+1)}`; (byYm[ym]=byYm[ym]||[]).push(m); });
     const yms=Object.keys(byYm).sort(); let done=[];
@@ -832,8 +856,8 @@ async function importPortalTalk(){ const st=$('#ptStatus'); if(!st) return;
       const sub=document.createElement('div'); st.innerHTML=''; st.appendChild(sub);
       await importLineFile(new Blob([txt],{type:'text/plain'}), sub, ym, {useSel:false, noConfirm:true, stamp:'ポータル'});
       done.push(`${ym}：${sub.textContent}`); }
-    st.innerHTML=done.map(t=>`<div>${esc(t)}</div>`).join('');
-  }catch(err){ st.innerHTML='<span style="color:#b3261e;font-weight:700">⚠ エラー</span> '+esc(err.message); }
+    st.innerHTML=done.map(t=>`<div>${esc(t)}</div>`).join('')+`<div>${esc(idouMsg)}</div>`;
+  }catch(err){ st.innerHTML='<span style="color:#b3261e;font-weight:700">⚠ エラー</span> '+esc(err.message)+`<div>${esc(idouMsg)}</div>`; }
 }
 if($('#ptImport')) $('#ptImport').onclick=()=>importPortalTalk();
 // 拡張機能（カイポケ記録同期）の「ポータルのトークを取り込む」「すべてまとめて」から ?auto=ptalk で裏で開かれたとき：取り込んで、結果をタブの題名で知らせる
