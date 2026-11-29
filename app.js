@@ -423,7 +423,9 @@ $('#saveBowel').onclick=async()=>{ const r=D.cur; const v=segVal('bowel'); if(!v
 const urineToday=rid=>D.day.notes.filter(n=>n['利用者ID']===rid&&n['種別']==='尿破棄');
 const urineMlOf=n=>Number((String(n['内容']||'').match(/(\d+)\s*ml/)||[])[1])||0;
 function urineBadge(rid){ const l=urineToday(rid); if(!l.length) return ''; const sum=l.reduce((t,n)=>t+urineMlOf(n),0); return `<span class="bd ok">尿破棄 ${l.length}回・計${sum}ml</span>`; }
-function renderUrine(){ const r=D.cur; if(!r||!$('#urineList')) return; const l=urineToday(r.id).sort((a,b)=>(a['時刻']||'').localeCompare(b['時刻']||''));
+// 尿破棄の欄を出す入居者（いまは水越さんだけ）。ほかの人も記録があればその日は出す
+const URINE_NAMES=['水越大一郎'];
+function renderUrine(){ const r=D.cur; if(!r||!$('#urineList')) return; $('#urineCard').classList.toggle('hide',!(URINE_NAMES.includes(normName(r['氏名']))||urineToday(r.id).length)); const l=urineToday(r.id).sort((a,b)=>(a['時刻']||'').localeCompare(b['時刻']||''));
   $('#urineNow').innerHTML=urineBadge(r.id); $('#urineList').innerHTML=l.map(n=>`<div class="n"><div class="m">${esc(n['時刻']||'')} 尿破棄　${esc(n['記入者'])} <button class="btn danger" data-udel="${n.id}" style="padding:1px 8px;font-size:11px;float:right">削除</button></div>${esc(n['内容'])}</div>`).join('');
   $$('#urineList [data-udel]').forEach(b=>b.onclick=async()=>{ if(!confirm('削除しますか？')) return; try{ await api('saveNote',{record:{id:b.dataset.udel,_delete:true}}); api('saveDiary',{record:{id:'n-'+b.dataset.udel,_delete:true}}).catch(()=>{}); D.day.notes=D.day.notes.filter(x=>x.id!==b.dataset.udel); renderUrine(); renderToday(); }catch(e){ toast('失敗: '+e.message); } }); }
 if($('#saveUrine')) $('#saveUrine').onclick=async()=>{ const r=D.cur; const staff=$('#staff').value; if(!staff) return toast('記入者を選んでください');

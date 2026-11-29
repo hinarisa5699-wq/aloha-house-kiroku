@@ -312,7 +312,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
     <div class="notes" id="bowelList"></div>
   </div>
   <!-- 尿破棄（バルーンなど）：何時に何ml捨てたか 2026/11/30 -->
-  <div class="card lockable" id="urineCard">
+  <div class="card lockable hide" id="urineCard">
     <div class="row" style="align-items:center"><h2 style="margin:0;flex:1">尿破棄（バルーンなど）</h2><span id="urineNow"></span></div>
     <div class="field" style="margin-top:8px"><div class="lb"><span>時刻と量</span></div>
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><input type="time" id="urineTime" style="width:110px"><input type="number" id="urineMl" min="0" max="3000" step="10" inputmode="numeric" placeholder="量" style="width:100px"> ml
@@ -522,7 +522,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 <div class="toast" id="toast"></div>
 <script src="parsers.js?v=mv20261127d"></script>
 <script src="kiroku.js?v=mv20261127d"></script>
-<script src="app.js?v=mv20261130a"></script>
+<script src="app.js?v=mv20261130b"></script>
 <script src="base.js?v=mv20261127d"></script>
 <script src="money.js?v=r8118"></script>
 </body>
