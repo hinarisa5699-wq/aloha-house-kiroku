@@ -220,6 +220,9 @@ table.kv th{background:var(--head-bg)}
 .mcbtn span{font-size:9.5px;line-height:1.1}
 /* スマホ：食事の札（朝・昼・夕）は名前の下の段に並べ、名前やモーニングコールのボタンをつぶさない 2026/11/27 */
 @media(max-width:799px){.res{flex-wrap:wrap;row-gap:6px}.res .chips{order:3;flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.res .chip{min-width:0;white-space:normal;overflow-wrap:anywhere}.res .mcbtn{order:2}}
+/* パソコンでも2列で1枚が狭いと、名前の下の「☎ 変化なし」「便」が食事の欄に重なるので、スマホと同じく食事を2段目にする 2026/11/29 */
+#todayList{container-type:inline-size}
+@container (max-width:1400px){.res{flex-wrap:wrap;row-gap:6px}.res .chips{order:3;flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.res .chip{min-width:0;white-space:normal;overflow-wrap:anywhere}.res .mcbtn{order:2}}
 .seg.pick{position:relative}
 .seg.pick .pk{flex:2;background:#fffaf2}
 .seg.pick .pk.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -508,7 +511,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 <div class="toast" id="toast"></div>
 <script src="parsers.js?v=mv20261127d"></script>
 <script src="kiroku.js?v=mv20261127d"></script>
-<script src="app.js?v=mv20261129a"></script>
+<script src="app.js?v=mv20261129b"></script>
 <script src="base.js?v=mv20261127d"></script>
 <script src="money.js?v=r8118"></script>
 </body>
