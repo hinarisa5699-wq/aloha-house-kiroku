@@ -250,6 +250,8 @@ table.kv th{background:var(--head-bg)}
 /* 閲覧のみ 2026/11/22 */
 body.ro #ocBtn,body.ro #saveMeal,body.ro #delMeal,body.ro #saveNote,body.ro #saveBowel,body.ro .mcbtn,body.ro [data-dadd],body.ro [data-kk],body.ro #infoEdit,body.ro #gAdd,body.ro .lockmsg,body.ro .staffbox,body.ro [data-del],body.ro [data-ddel],body.ro [data-bdel]{display:none!important}
 body.ro nav.tabs button[data-p="set"]{display:none}
+/* 閲覧のみ：予定の登録・お金の予定・予定の変更/削除・基本ページの編集・取込記録の削除も出さない 2026/11/29 */
+body.ro #p-sch > .card:first-child,body.ro #moneyCard,body.ro #p-sch [data-edit],body.ro #p-sch .btn.danger,body.ro #p-base [data-edit],body.ro [data-x],body.ro #extList .danger{display:none!important}
 body.ro #p-entry.nostaff .lockable{opacity:1;pointer-events:auto}
 body.ro::before{content:"閲覧のみ（編集はできません）";display:block;position:sticky;top:0;z-index:50;background:#555;color:#fff;text-align:center;font-weight:700;padding:4px;font-size:13px}
 </style>
@@ -511,7 +513,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 <div class="toast" id="toast"></div>
 <script src="parsers.js?v=mv20261127d"></script>
 <script src="kiroku.js?v=mv20261127d"></script>
-<script src="app.js?v=mv20261129b"></script>
+<script src="app.js?v=mv20261129c"></script>
 <script src="base.js?v=mv20261127d"></script>
 <script src="money.js?v=r8118"></script>
 </body>

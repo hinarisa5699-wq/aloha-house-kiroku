@@ -20,10 +20,12 @@ let cfg={url:LS('hc_url')||CK('hc_url')||'',token:LS('hc_token')||CK('hc_token')
 (function(){ const m=(location.search+location.hash).match(/[?#&]s=([^&#]+)/); const h=m&&decCfg(m[1]); if(h){ cfg=h; } /* ?s= はURLに残す（ブラウザの保存データが消えても、リロードやブックマークで接続先が復元できるように） */ if(cfg.url){ LSs('hc_url',cfg.url); LSs('hc_token',cfg.token); CKs('hc_url',cfg.url); CKs('hc_token',cfg.token); } })();
 // 業務ポータルからのリンク（?s=…&u=職員名&k=ポータル合言葉）：ポータルで個人ログイン済みの職員はパスワードなしで開き、記入者をその人にしておく
 // 閲覧のみ（ハウス以外の職員・ケアマネ）：ポータルから ro=1 付きで開くと編集できない。ポータルから ro なしで開いたら解除 2026/11/22
-(function(){ try{ const q=location.search+location.hash; if(/[?#&]k=/.test(q)) LSs('hc_ro',/[?#&]ro=1(&|$)/.test(q)?'1':'0'); }catch(e){} })();
-const RO=()=>LS('hc_ro')==='1';
+// ポータルの「職員の画面を見る」から開いたとき（demo=1）は、このタブだけ閲覧のみにする。このパソコンの設定（閲覧のみ・記入者）は書き換えない 2026/11/29
+const DEMO_TAB=/[?#&]demo=1(&|$)/.test(location.search+location.hash);
+(function(){ try{ const q=location.search+location.hash; if(DEMO_TAB){ sessionStorage.setItem('hc_ro_tab','1'); return; } if(/[?#&]k=/.test(q)) LSs('hc_ro',/[?#&]ro=1(&|$)/.test(q)?'1':'0'); }catch(e){} })();
+const RO=()=>{ let t=null; try{ t=sessionStorage.getItem('hc_ro_tab'); }catch(e){} return t==='1'||LS('hc_ro')==='1'; };
 const RO_OK=/^(init|day|month|diaryList|extList|schedulesFrom|ping|login|loginPortal|aiStatus)$/;
-(function(){ const q=location.search+location.hash; const mu=q.match(/[?#&]u=([^&#]+)/), mk=q.match(/[?#&]k=([^&#]+)/); if(mu&&mk){ try{ const u=decodeURIComponent(mu[1].replace(/\+/g,' ')).replace(/[\s　]+/g,''); /* 記入者リストは姓名の間にスペースなし */ LSs('hc_portal_k',decodeURIComponent(mk[1])); if(u){ LSs('hc_staff',u); LSs('hc_staff_at',String(Date.now())); } }catch(e){} } })();
+(function(){ const q=location.search+location.hash; const mu=q.match(/[?#&]u=([^&#]+)/), mk=q.match(/[?#&]k=([^&#]+)/); if(mu&&mk&&!DEMO_TAB){ try{ const u=decodeURIComponent(mu[1].replace(/\+/g,' ')).replace(/[\s　]+/g,''); /* 記入者リストは姓名の間にスペースなし */ LSs('hc_portal_k',decodeURIComponent(mk[1])); if(u){ LSs('hc_staff',u); LSs('hc_staff_at',String(Date.now())); } }catch(e){} } })();
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200);}
 async function api(action, params={}){
   if(!cfg.url) throw new Error('設定でGASのURLを入れてください');
