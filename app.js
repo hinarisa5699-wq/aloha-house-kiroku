@@ -573,11 +573,13 @@ function calendarHtml(ym, evByDay, title, sub, legend){
 }
 
 // ===== 一覧 =====
+// 利用者1人の表（記録・月間予定表・週）は、入居予定の人も選べる（入居前から予定を見たい・米澤さん 2026/12/03）
+const lResList=()=>D.activeResidents||D.residents;
 $('#lMode').onchange=()=>{ $('#lRes').classList.toggle('hide',!['month','cal','week'].includes($('#lMode').value)); renderList(); };
 $('#lRes').onchange=renderList; $('#printBtn').onclick=()=>window.print();
 async function renderList(){
   const mode=$('#lMode').value; const out=$('#listOut'); out.classList.toggle('board',mode==='board');
-  { const sel=$('#lRes'); const cur=sel.value; sel.innerHTML=D.residents.map(r=>`<option value="${r.id}">${esc(r['氏名'])}</option>`).join(''); if(cur&&D.residents.some(r=>r.id===cur)) sel.value=cur; } // 選び直しても先頭の人に戻らないように
+  { const sel=$('#lRes'); const cur=sel.value; sel.innerHTML=lResList().map(r=>`<option value="${r.id}">${esc(r['氏名'])}${r['入居日']&&r['入居日']>D.date?'（'+esc(r['入居日'].slice(5).replace('-','/'))+'入居）':''}</option>`).join(''); if(cur&&lResList().some(r=>r.id===cur)) sel.value=cur; } // 選び直しても先頭の人に戻らないように
   if(mode==='day'){
     const cell=m=>{ if(!m) return '<td></td>'; if(m['主食']==='注文なし') return '<td class="skip">注文なし</td>'; if(m['主食']==='欠') return '<td class="skip">欠食</td>'; const cls=m['症状']?'sym':(+m['主食']<=5||+m['副食']<=5)?'low':''; return `<td class="${cls}">${m['主食']}/${m['副食']}${m['汁物']&&m['汁物']!=='なし'?'/'+m['汁物']:''}${m['服薬']==='済'?' 薬✓'+(m['服薬時刻']||''):m['服薬']==='未'?' <b style="color:#b3261e">薬未</b>':''}${m['水分']?'<br><small>'+m['水分']+'ml</small>':''}${m['症状']?'<br><small>'+esc(m['症状'])+'</small>':''}${m['備考']?'<br><small>'+esc(m['備考'])+'</small>':''}</td>`; };
     out.innerHTML=`<h2 style="font-size:15px;margin:0 0 6px">この日の全員（食事・予定・記録）　${D.date.replace(/-/g,'/')}(${WD[new Date(D.date+'T00:00:00').getDay()]})</h2><table class="grid stk2"><tr><th>部屋</th><th>氏名</th><th>朝食<br>主/副</th><th>昼食<br>主/副</th><th>おやつ</th><th>夕食<br>主/副</th><th>予定</th><th>様子・特記</th><th>他部署の記録<br><span style="font-weight:400;font-size:10.5px"><span class="xt src-nurse" style="display:inline-block;padding:0 4px">訪看</span> <span class="xt src-helper" style="display:inline-block;padding:0 4px">訪介</span> <span class="xt src-day" style="display:inline-block;padding:0 4px">デイ</span> <span class="xt src-line" style="display:inline-block;padding:0 4px">LINE</span></span></th></tr>`+
@@ -617,7 +619,7 @@ async function renderList(){
     const list=D.day.notes.slice().sort((a,b)=>(a['時刻']||'').localeCompare(b['時刻']||''));
     out.innerHTML=`<h2 style="font-size:15px;margin:0 0 6px">様子・特記　${D.date.replace(/-/g,'/')}</h2><table class="grid"><tr><th>時刻</th><th>氏名</th><th>種別</th><th>内容</th><th>記入者</th></tr>`+(list.map(n=>`<tr><td>${n['時刻']||''}</td><td class="l">${esc(n['氏名'])}</td><td>${esc(n['種別'])}</td><td style="text-align:left">${esc(n['内容'])}</td><td>${esc(n['記入者'])}</td></tr>`).join('')||'<tr><td colspan="5">記録なし</td></tr>')+'</table>';
   } else if(mode==='week'){
-    const rid=$('#lRes').value; const r=D.residents.find(x=>x.id===rid); if(!r) return;
+    const rid=$('#lRes').value; const r=lResList().find(x=>x.id===rid); if(!r) return;
     const base=new Date(D.date+'T00:00:00'); const mon=new Date(base); mon.setDate(base.getDate()-((base.getDay()+6)%7)); // 月曜はじまり
     const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; const days=[...Array(7)].map((_,i)=>{ const d=new Date(mon); d.setDate(mon.getDate()+i); return d; });
     out.innerHTML='<div class="muted">読み込み中…</div>';
@@ -634,7 +636,7 @@ async function renderList(){
     out.innerHTML='<div class="muted">読み込み中…</div>';
     try{
       if(mode==='cal'){
-        const rid=$('#lRes').value; const r=D.residents.find(x=>x.id===rid); if(!r) return;
+        const rid=$('#lRes').value; const r=lResList().find(x=>x.id===rid); if(!r) return;
         const m={schedules:(await api('schedulesFrom',{from:ym+'-01',residentId:rid})).filter(s=>s['日付'].startsWith(ym))}; const by={};
         for(const s of m.schedules){ const d=+s['日付'].slice(8); (by[d]=by[d]||[]).push({start:s['開始'],end:s['終了'],cls:schCls(s),text:fmtSch(s).replace(/^\S+\s/,'')}); }
         out.innerHTML=calendarHtml(ym,by,`${esc(r['氏名'])} 様　予定表`,`（${m.schedules.length}件）`,'<span class="sch nurse">訪問看護</span><span class="sch rehab">訪問リハ</span><span class="sch helper">訪問介護</span><span class="sch day">デイ</span><span class="sch manual">往診・受診・入院等</span><span class="sch money">お金</span>');
@@ -647,7 +649,7 @@ async function renderList(){
       }
     }catch(e){ out.innerHTML='読み込み失敗: '+esc(e.message); }
   } else {
-    const rid=$('#lRes').value; const r=D.residents.find(x=>x.id===rid); if(!r) return; const ym=D.date.slice(0,7);
+    const rid=$('#lRes').value; const r=lResList().find(x=>x.id===rid); if(!r) return; const ym=D.date.slice(0,7);
     out.innerHTML='<div class="muted">読み込み中…</div>';
     try{ const m=await api('month',{ym,residentId:rid}); const [y,mo]=ym.split('-').map(Number); const days=new Date(y,mo,0).getDate();
       const cell=x=>{ if(!x) return '<td></td>'; if(x['主食']==='注文なし') return '<td class="skip">なし</td>'; if(x['主食']==='欠') return '<td class="skip">欠</td>'; const cls=x['症状']?'sym':(+x['主食']<=5||+x['副食']<=5)?'low':''; return `<td class="${cls}">${x['主食']}/${x['副食']}${x['汁物']&&x['汁物']!=='なし'?'/'+x['汁物']:''}${x['服薬']==='済'?' 薬✓'+(x['服薬時刻']||''):x['服薬']==='未'?' 薬未':''}</td>`; };
