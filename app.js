@@ -1014,7 +1014,7 @@ function tlHtml(ds,sd,schedules){
     const c=String(s['内容']||''); const cls=/機能訓練/.test(c)&&s['種別']!=='デイ'?'hr':s['種別']==='訪介'?'hv':(s['種別']==='訪看'||s['種別']==='訪リハ')?'hn':'ho';
     let e=s['終了']; if(!e){ const m=tlMin(s['開始'])+30; e=`${Math.floor(m/60)}:${pad(m%60)}`; }
     const lab=(resName(s['利用者ID'])||s['氏名']||'')+(cls==='ho'?' '+kindName(s['種別']):'');
-    for(const w of who){ const st=staff.find(x=>tlNorm(x.name)===tlNorm(w)); const r=rowOf(st?st.name:w,st); if(!r.kind) r.kind=cls==='hn'||cls==='hr'?'nurse':'visit'; add(r,cls,s['開始'],e,lab.trim()||kindName(s['種別'])); } }
+    for(const w of who){ const nw=tlNorm(w); let st=staff.find(x=>tlNorm(x.name)===nw); if(!st&&nw){ const c=staff.filter(x=>tlNorm(x.name).startsWith(nw)); if(c.length===1) st=c[0]; } /* 「菊地」のように名字だけの担当も、同じ名字が1人ならその人の行へ */ const r=rowOf(st?st.name:w,st); if(!r.kind) r.kind=cls==='hn'||cls==='hr'?'nurse':'visit'; add(r,cls,s['開始'],e,lab.trim()||kindName(s['種別'])); } }
   // 休憩・訪問などが上に重なる勤務の帯は、すき間ごとに分けて、それぞれに名前を出す（重なりで「遅番」などが隠れないように）
   for(const r of rows.values()){ const over=r.blocks.filter(b=>/^(brk|hv|hn|hr|ho)$/.test(b.cls)); const out=[];
     for(const b of r.blocks){ if(/^(brk|hv|hn|hr|ho)$/.test(b.cls)){ out.push(b); continue; } let segs=[[b.s,b.e]];
