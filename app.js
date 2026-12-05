@@ -998,9 +998,9 @@ function tlHtml(ds,sd,schedules){
   const rows=new Map(); // 正規化した名前 → 行
   const rowOf=(name,st)=>{ const k=tlNorm(name); if(!k) return null; if(!rows.has(k)) rows.set(k,{key:k,name:String(name).replace(/[（(].*?[）)]/g,'').trim(),full:name,st:st||null,sub:'',blocks:[],order:rows.size,off:''}); const r=rows.get(k); if(st&&!r.st) r.st=st; return r; };
   const add=(r,cls,a,b,label)=>{ const s=tlMin(a),e=tlMin(b); if(r&&s!=null&&e!=null&&e>s) r.blocks.push({cls,s,e,label}); };
-  const kindOf=(sh,st)=>{ if(sh.group==='cooking') return 'cook'; const l=sh.label||''; if(/看護/.test(l)||(st&&st.job_category==='nurse_rehab')) return 'nurse'; if(/^訪問|終日訪問/.test(l)) return 'visit'; return 'day'; };
+  const kindOf=(sh,st)=>{ if(sh.group==='cooking') return 'cook'; const l=sh.label||''; if(st&&st.count_as_care&&!/^訪問|終日訪問/.test(l)) return 'day'; /* 大山さんなど「介護の人数に数える」人はデイ */ if(/看護/.test(l)||(st&&st.job_category==='nurse_rehab')) return 'nurse'; if(/^訪問|終日訪問/.test(l)) return 'visit'; return 'day'; };
   for(const sh of shifts){ const st=byId[String(sh.staff_id)]; if(!st) continue; const r=rowOf(st.name,st); if(sh.off){ r.off=sh.off; continue; }
-    const k=kindOf(sh,st); r.kind=k; const lab=k==='cook'?'調理':((sh.label||'').replace(/^[(（]\d+[)）]\s*/,'').replace(/\s*\d{1,2}(:\d{2})?\s*[-〜~～]\s*\d{1,2}(:\d{2})?/,'').trim()||sh.label||'');
+    const k=kindOf(sh,st); r.kind=k; const lab=k==='cook'?'調理':(k==='day'&&/^看護/.test(sh.label||''))?'デイ':((sh.label||'').replace(/^[(（]\d+[)）]\s*/,'').replace(/\s*\d{1,2}(:\d{2})?\s*[-〜~～]\s*\d{1,2}(:\d{2})?/,'').trim()||sh.label||'');
     r.sub=String(sh.text||'').replace(/\n/g,' ');
     if(/兼務\(デイ→訪問\)/.test(sh.label)){ add(r,'day',sh.start,'12:30','デイ'); add(r,'visit','13:30',sh.end,'訪問'); }
     else if(/兼務\(訪問→デイ\)/.test(sh.label)){ add(r,'visit',sh.start,'12:30','訪問'); add(r,'day','13:30',sh.end,'デイ'); }
