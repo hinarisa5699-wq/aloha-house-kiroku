@@ -613,6 +613,13 @@ async function renderList(){
       (keys.length?keys.map(k=>{ const sk=s=>s._with?tk(s._with['開始'])+'~':tk(s['開始']); const l=g[k].sort((a,b)=>sk(a).localeCompare(sk(b))); return `<div class="grp"><h3>${esc(k)}　<span style="font-weight:400;font-size:12px">${l.length}件</span></h3><table class="grid" style="width:100%"><tr><th style="width:90px">時間</th><th style="width:44px">部屋</th><th style="width:110px">氏名</th><th>予定</th><th>備考</th></tr>`+
         l.map(s=>{ const r=nm[s['利用者ID']]; return `<tr><td>${s._with?'<small>上の訪介と一緒に</small>':esc(s['開始']||'')+(s['終了']?'-'+esc(s['終了']):'')}</td><td>${esc(r['部屋'])}</td><td class="l">${esc(r['氏名'])}</td><td style="text-align:left"><span class="sch ${schCls(s)}">${esc(body(s))}</span>${s._with?`<br><small>${esc(s._with['開始']||'')} ${esc(body(s._with))} のときに一緒に</small>`:''}</td><td class="memo"></td></tr>`; }).join('')+'</table></div>'; }).join(''):'<p class="muted">この日の予定はありません</p>')+
       '<div class="legend">担当は予定の「担当」欄（カイポケの訪問介護シフトなど）から出しています。お金（お小遣い・買い物）は、その日のその方の訪介の生活援助の担当の欄に並べています。日付は「今日の予定/食事」タブで変えられます。</div></div>';
+  } else if(mode==='tline'){
+    // 職員の1日の予定（時間軸）2026-12-05：シフト自動作成くんの勤務＋この日の予定（訪介・訪看・機能訓練の担当）を1枚に
+    const ym=D.date.slice(0,7); const sd=tlShiftCache(ym);
+    out.innerHTML=`<div class="tlbar"><button class="btn" id="tlLoad" style="flex:none">シフト自動作成くんを読み込む（更新）</button><span class="muted" id="tlSt">${sd?`読み込み：${esc(sd.fetched_at||'')}${sd.confirmed?'（確定済み）':'（未確定）'}`:'まだ読み込んでいません。左のボタンを押してください。'}</span></div><div id="tlOut">${sd?tlHtml(D.date,sd,D.day.schedules||[]):''}</div>`;
+    $('#tlLoad').onclick=async()=>{ const b=$('#tlLoad'); b.disabled=true; $('#tlSt').textContent='シフト自動作成くんから読み込み中…（はじめは1分ほどかかることがあります）';
+      try{ const j=await tlFetch(ym); $('#tlSt').textContent=`読み込み：${j.fetched_at||''}${j.confirmed?'（確定済み）':'（未確定）'}`; $('#tlOut').innerHTML=tlHtml(D.date,j,D.day.schedules||[]); toast('シフトを読み込みました'); }
+      catch(e){ $('#tlSt').textContent='読み込めませんでした: '+e.message; } finally{ b.disabled=false; } };
   } else if(mode==='info'){
     out.innerHTML=`<h2 style="font-size:15px;margin:0 0 6px">入居者一覧　${new Date().toLocaleDateString('ja-JP')}現在</h2><table class="grid"><tr><th>部屋</th><th>氏名</th><th>ふりがな</th><th>入居日</th><th>食事形態</th><th>既往歴</th><th>関係事業所・担当者・連絡先</th></tr>`+
       D.residents.map(r=>`<tr><td>${esc(r['部屋'])}</td><td class="l">${esc(r['氏名'])}</td><td class="l">${esc(r['ふりがな'])}</td><td>${r['入居日']?esc(r['入居日'].replace(/-/g,'/')):''}</td><td>${esc(r['食事形態'])}</td><td style="text-align:left">${esc(r['既往歴'])}</td><td style="text-align:left">${contactsOf(r.id).map(c=>`${esc(c['種別'])}：${esc(c['事業所'])}${c['担当者']?' '+esc(c['担当者']):''}${c['連絡先']?' '+esc(c['連絡先']):''}`).join('<br>')}</td></tr>`).join('')+'</table>';
@@ -971,3 +978,68 @@ $$('#serve button,#large button').forEach(b=>b.onclick=()=>b.classList.toggle('o
     const d=document.createElement('div'); d.id='newVer'; d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:9999;background:#c0392b;color:#fff;font-weight:700;font-size:17px;padding:12px 16px;text-align:center;cursor:pointer';
     d.textContent='新しい版があります。ここを押して読み込み直してください（書きかけの内容は先に保存してください）'; d.onclick=()=>{ /* 端末やブラウザに残った古い画面を使わないよう、URLを少し変えて読み直す（押しても赤い帯が消えなかった 2026/11/25） */ try{ navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(r=>r&&r.update()); }catch(e){} const u=new URL(location.href); u.searchParams.set('_r',String(Date.now())); location.replace(u.toString()); }; document.body.appendChild(d); }catch(e){} };
   setTimeout(check,20000); setInterval(check,5*60e3); document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') check(); }); })();
+
+// ===== 職員の1日の予定（時間軸）2026-12-05 =====
+// ユーザー依頼「シフトスケジュールとアロハハウスアプリをよみこんで…シフト自動作成くんよみこむ更新ボタンおして
+//   よみこんだら時間軸が作成されてほしい　印刷もカイテクも休憩あれば入ってる感じで」
+const TL_SHIFT_URL='https://shift-app.hinarisa5699.workers.dev';
+const TL_MEM={};
+function tlShiftCache(ym){ if(TL_MEM[ym]) return TL_MEM[ym]; try{ const v=JSON.parse(localStorage.getItem('hc_tl_'+ym)||'null'); if(v&&v.ok){ TL_MEM[ym]=v; return v; } }catch(e){} return null; }
+async function tlFetch(ym){ const [y,m]=ym.split('-').map(Number); let r;
+  try{ r=await fetch(`${TL_SHIFT_URL}/api/kiroku/day-shifts/${y}/${m}?token=${encodeURIComponent(cfg.token||'')}`,{cache:'no-store'}); }catch(e){ throw new Error('シフト自動作成くんにつながりませんでした（しばらくしてもう一度押してください）'); }
+  let j=null; try{ j=await r.json(); }catch(e){}
+  if(!j||!j.ok) throw new Error((j&&j.error)||('HTTP '+r.status));
+  TL_MEM[ym]=j; try{ localStorage.setItem('hc_tl_'+ym,JSON.stringify(j)); }catch(e){} return j; }
+const tlNorm=n=>String(n||'').replace(/[（(].*?[）)]/g,'').replace(/[\s　★☆]/g,'').replace(/髙/g,'高').replace(/邊|邉/g,'辺').replace(/﨑/g,'崎');
+const tlMin=t=>{ const m=String(t||'').match(/^(\d{1,2}):(\d{2})/); return m?(+m[1])*60+(+m[2]):null; };
+function tlHtml(ds,sd,schedules){
+  const staff=sd.staff||[]; const byId=Object.fromEntries(staff.map(x=>[String(x.id),x]));
+  const shifts=((sd.days||{})[ds]||[]); const plans=((sd.plans||{})[ds]||[]);
+  const rows=new Map(); // 正規化した名前 → 行
+  const rowOf=(name,st)=>{ const k=tlNorm(name); if(!k) return null; if(!rows.has(k)) rows.set(k,{key:k,name:String(name).replace(/[（(].*?[）)]/g,'').trim(),full:name,st:st||null,sub:'',blocks:[],order:rows.size,off:''}); const r=rows.get(k); if(st&&!r.st) r.st=st; return r; };
+  const add=(r,cls,a,b,label)=>{ const s=tlMin(a),e=tlMin(b); if(r&&s!=null&&e!=null&&e>s) r.blocks.push({cls,s,e,label}); };
+  const kindOf=(sh,st)=>{ if(sh.group==='cooking') return 'cook'; const l=sh.label||''; if(/看護/.test(l)||(st&&st.job_category==='nurse_rehab')) return 'nurse'; if(/^訪問|終日訪問/.test(l)) return 'visit'; return 'day'; };
+  for(const sh of shifts){ const st=byId[String(sh.staff_id)]; if(!st) continue; const r=rowOf(st.name,st); if(sh.off){ r.off=sh.off; continue; }
+    const k=kindOf(sh,st); r.kind=k; const lab=k==='cook'?'調理':((sh.label||'').replace(/^[(（]\d+[)）]\s*/,'').replace(/\s*\d{1,2}(:\d{2})?\s*[-〜~～]\s*\d{1,2}(:\d{2})?/,'').trim()||sh.label||'');
+    r.sub=String(sh.text||'').replace(/\n/g,' ');
+    if(/兼務\(デイ→訪問\)/.test(sh.label)){ add(r,'day',sh.start,'12:30','デイ'); add(r,'visit','13:30',sh.end,'訪問'); }
+    else if(/兼務\(訪問→デイ\)/.test(sh.label)){ add(r,'visit',sh.start,'12:30','訪問'); add(r,'day','13:30',sh.end,'デイ'); }
+    else add(r,k,sh.start,sh.end,lab);
+    if(sh.break_start){ const b=tlMin(sh.break_start); add(r,'brk',sh.break_start,`${Math.floor((b+60)/60)}:${pad((b+60)%60)}`,'休憩'); }
+  }
+  for(const p of plans){ const st=byId[String(p.staff_id)]; if(!st) continue; const r=rowOf(st.name,st); add(r,'plan',p.start,p.end,p.title); if(!r.sub) r.sub=(p.start?p.start+(p.end?'-'+p.end:''):'')+' '+p.title; }
+  // この日の予定（アロハハウスアプリ）：担当が入っている訪介・訪看・機能訓練など
+  const resName=id=>{ const x=(D.residents||[]).find(r=>r.id===id)||(D.activeResidents||[]).find(r=>r.id===id); return x?String(x['氏名']).split(/[\s　]/)[0]:''; };
+  for(const s of schedules||[]){ const who=String(s['担当']||'').split(/[・、,/／]/).map(x=>x.trim()).filter(Boolean); if(!who.length||!s['開始']) continue;
+    const c=String(s['内容']||''); const cls=/機能訓練/.test(c)&&s['種別']!=='デイ'?'hr':s['種別']==='訪介'?'hv':(s['種別']==='訪看'||s['種別']==='訪リハ')?'hn':'ho';
+    let e=s['終了']; if(!e){ const m=tlMin(s['開始'])+30; e=`${Math.floor(m/60)}:${pad(m%60)}`; }
+    const lab=(resName(s['利用者ID'])||s['氏名']||'')+(cls==='ho'?' '+kindName(s['種別']):'');
+    for(const w of who){ const st=staff.find(x=>tlNorm(x.name)===tlNorm(w)); const r=rowOf(st?st.name:w,st); if(!r.kind) r.kind=cls==='hn'||cls==='hr'?'nurse':'visit'; add(r,cls,s['開始'],e,lab.trim()||kindName(s['種別'])); } }
+  // 休憩・訪問などが上に重なる勤務の帯は、すき間ごとに分けて、それぞれに名前を出す（重なりで「遅番」などが隠れないように）
+  for(const r of rows.values()){ const over=r.blocks.filter(b=>/^(brk|hv|hn|hr|ho)$/.test(b.cls)); const out=[];
+    for(const b of r.blocks){ if(/^(brk|hv|hn|hr|ho)$/.test(b.cls)){ out.push(b); continue; } let segs=[[b.s,b.e]];
+      for(const o of over){ segs=segs.flatMap(([a,z])=>o.e<=a||o.s>=z?[[a,z]]:[[a,o.s],[o.e,z]].filter(([x,y])=>y>x)); }
+      segs.forEach(([a,z])=>out.push({cls:b.cls,s:a,e:z,label:z-a>=30?b.label:''})); }
+    r.blocks=out; }
+  const list=[...rows.values()].filter(r=>r.blocks.length);
+  if(!list.length) return '<p class="muted">この日の勤務・予定がありません（シフト自動作成くんに、この月のシフトが作られているか確かめてください）。</p>';
+  const grpRank=r=>r.kind==='cook'?3:r.kind==='nurse'?2:/カイテク/.test(r.name)?1:0;
+  list.sort((a,b)=>grpRank(a)-grpRank(b)||((a.blocks.filter(x=>!/^h/.test(x.cls))[0]||a.blocks[0]).s-((b.blocks.filter(x=>!/^h/.test(x.cls))[0]||b.blocks[0]).s))||a.order-b.order);
+  let lo=Math.min(...list.flatMap(r=>r.blocks.map(b=>b.s))), hi=Math.max(...list.flatMap(r=>r.blocks.map(b=>b.e)));
+  lo=Math.min(7*60,Math.floor(lo/60)*60); hi=Math.max(19*60,Math.ceil(hi/60)*60); const span=hi-lo; const hrs=[]; for(let h=lo/60;h<hi/60;h++) hrs.push(h);
+  const pos=b=>`left:${((b.s-lo)/span*100).toFixed(3)}%;width:${((b.e-b.s)/span*100).toFixed(3)}%`;
+  // デイにいる介護職員（10分ごと）：介護のデイ勤務（早番・遅番・デイ・カイテク）から、休憩と訪問の時間を引いた人数
+  const slots=[]; for(let t=lo;t<hi;t+=10) slots.push(t);
+  const care=list.filter(r=>r.kind==='day');
+  const cnt=slots.map(t=>care.filter(r=>r.blocks.some(b=>b.cls==='day'&&b.s<=t&&t<b.e)&&!r.blocks.some(b=>/^(brk|hv|hn|hr|ho|visit)$/.test(b.cls)&&b.s<=t&&t<b.e)).length);
+  const kaitek=list.filter(r=>/カイテク/.test(r.name)).map(r=>r.sub).join('、');
+  const d=new Date(ds+'T00:00:00');
+  const head=`<tr><th class="h" style="width:96px"></th><th class="h" colspan="${hrs.length}" style="padding:0"><div style="display:flex">${hrs.map(h=>`<div style="flex:1;border-left:1px solid #bbb">${h}時</div>`).join('')}</div></th></tr>`;
+  const grid=`background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(${100/hrs.length}% - 1px),#ddd calc(${100/hrs.length}% - 1px),#ddd ${100/hrs.length}%)`;
+  const body=list.map(r=>`<tr class="${r.kind==='cook'?'cook':r.kind==='nurse'?'nurse':''}"><td class="nm"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></td><td class="bar" colspan="${hrs.length}" style="${grid}">${r.blocks.map(b=>`<div class="b ${b.cls==='day'||b.cls==='visit'||b.cls==='nurse'||b.cls==='cook'||b.cls==='plan'?b.cls:b.cls}" style="${pos(b)}" title="${esc(`${Math.floor(b.s/60)}:${pad(b.s%60)}-${Math.floor(b.e/60)}:${pad(b.e%60)} ${b.label||''}`)}">${esc(b.label||'')}</div>`).join('')}</td></tr>`).join('');
+  const crow=`<tr class="cnt"><td class="nm">デイにいる介護職員</td><td colspan="${hrs.length}" style="padding:0"><div style="display:flex">${cnt.map(n=>`<div style="flex:1;border-left:1px solid #e3e3e3;line-height:20px" class="${n<2?'vlo':n<3?'lo':''}">${n}</div>`).join('')}</div></td></tr>`;
+  return `<div class="tl"><h2>${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）　職員の1日の予定</h2><div class="tlsub">カイテク：${esc(kaitek||'なし')}</div>
+  <div class="tlleg">色：オレンジ＝デイ（早番・遅番など）　うす緑＝訪問の勤務　緑＝訪問介護（利用者名）　紫＝訪問看護　赤＝個別機能訓練　灰色＝休憩（1時間）　茶＝調理　水色＝手入力の予定。下の段の数字＝その10分にデイにいる介護職員（3人より少ないとオレンジ、2人より少ないと赤）</div>
+  <table>${head}${body}${crow}${head}</table>
+  <div class="tlfoot">出どころ：シフト自動作成くん（${esc(sd.fetched_at||'')}読み込み${sd.confirmed?'・確定済み':'・未確定'}）・アロハハウスアプリの予定（訪問介護・訪問看護はアロハハウス入居者の分だけ）。休憩はシフトに入っている時間だけ表示しています。</div></div>`;
+}
