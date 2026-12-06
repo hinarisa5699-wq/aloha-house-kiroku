@@ -484,10 +484,11 @@ $('#infoSave').onclick=async()=>{
   catch(e){ toast('失敗: '+e.message); } finally{ busy(false); }
 };
 $('#saveMeal').onclick=async()=>{
-  const r=D.cur; const staple=segVal('staple'), side=segVal('side'); const msg=$('#saveMsg');
+  const r=D.cur; const cancelOn=$('#cancelF [data-k="キャンセル"]').classList.contains('on'); // 食事キャンセルのときは食事量を選ばなくても保存できる（2026/12/06）
+  const staple=segVal('staple')||(cancelOn?'欠':''), side=segVal('side'); const msg=$('#saveMsg');
   const ng=(t,el)=>{ msg.textContent='⚠ '+t; toast(t); if(el){ el.scrollIntoView({block:'center',behavior:'smooth'}); el.style.outline='3px solid #c0392b'; setTimeout(()=>el.style.outline='',2500); } };
   if(!staple) return ng('主食の量を選んでください',$('#staple'));
-  const noMeal=staple==='欠'||staple==='注文なし'; // 欠食／注文なし（食事を出していない）
+  const noMeal=staple==='欠'||staple==='注文なし'||(cancelOn&&!side); // 欠食／注文なし／キャンセル（食事を出していない）
   if(!noMeal&&!side) return ng('副食の量を選んでください',$('#side'));
   const staff=$('#staff').value; if(!staff) return ng('記入者を選んでください（下の「記入者」）',$('#staff')); LSs('hc_staff',staff); LSs('hc_staff_at',String(Date.now())); msg.textContent='';
   const rec={id:(mealOf(r.id,D.meal)||{}).id||'', '日付':D.date,'食事':D.meal,'利用者ID':r.id,'氏名':r['氏名'],'主食':staple,'副食':noMeal?staple:side,'汁物':noMeal?'':segVal('soup'),'服薬':segVal('med'),'服薬時刻':(()=>{ const v=segVal('med'); if(v!=='済') return ''; const cur=mealOf(r.id,D.meal); if(cur&&cur['服薬']==='済'&&cur['服薬時刻']) return cur['服薬時刻']; const n=new Date(); return pad(n.getHours())+':'+pad(n.getMinutes()); })(),'水分':segVal('water'),'食事形態':$('#form').value,
