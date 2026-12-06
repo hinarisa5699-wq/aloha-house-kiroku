@@ -73,6 +73,8 @@ nav.tabs button.on{color:var(--pri);font-weight:700}
 .btn:active{transform:scale(.97);filter:brightness(.9)} .btn:disabled{opacity:.6;cursor:wait}
 body.fixedcfg nav.tabs button[data-p="set"]{display:none} body.fixedcfg #p-set{display:none!important}
 .seg button[data-v="注文なし"]{font-size:13px;letter-spacing:-.5px}
+.svc3{display:flex;gap:6px}.svc3>.seg{flex:1;min-width:0}.svc3 .seg button{font-size:15px;padding:12px 2px;white-space:normal;line-height:1.2}
+#cancelF button.cxl.on{background:#c62828;border-color:#c62828;color:#fff}
 .seg.sym button{font-size:14px;font-weight:400;padding:9px 4px;min-width:30%}
 .seg.sym button.on{background:var(--bad);border-color:var(--bad)}
 .seg.water button{font-size:14px}
@@ -307,8 +309,9 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
     <div class="lockmsg">↑ 先に「記入者」を選んでください</div>
     <div class="lockable">
     <div class="mealtabs" id="mealTabs"></div>
-    <div class="field"><div class="lb"><span><b>配膳・下膳</b>（したら押す・請求に使います）</span></div><div class="seg" id="serve"><button type="button" data-k="配膳">配膳・下膳あり</button></div></div>
-    <div class="field" id="largeF"><div class="lb"><span><b>ごはん大盛り</b>（＋100円・請求に使います）</span></div><div class="seg" id="large"><button type="button" data-k="大盛り">ごはん大盛り（＋100円）</button></div></div>
+    <!-- 配膳・下膳／ごはん大盛り／食事キャンセル を1行に（請求用）2026/12/06 -->
+    <div class="field"><div class="lb"><span><b>配膳・下膳／大盛り／キャンセル</b>（あてはまるものを押す・請求に使います）</span></div>
+      <div class="svc3"><div class="seg" id="serve"><button type="button" data-k="配膳">配膳・下膳あり</button></div><div class="seg" id="largeF"><span id="large" style="display:contents"><button type="button" data-k="大盛り">ごはん大盛り（＋100円）</button></span></div><div class="seg" id="cancelF"><button type="button" data-k="キャンセル" class="cxl">食事キャンセル</button></div></div></div>
     <div class="field"><div class="lb"><span><b>主食（ごはん類）</b> <b style="color:#c0392b">食べた量</b>（割）※残した量ではありません</span><span id="stapleV"></span></div><div class="seg" id="staple"></div></div>
     <div class="field"><div class="lb"><span><b>副食（おかず）</b> <b style="color:#c0392b">食べた量</b>（割）</span><span id="sideV"></span></div><div class="seg" id="side"></div></div>
     <div class="field"><div class="lb"><span>汁物 <b style="color:#c0392b">食べた量</b>（割）※なければ空欄</span><span id="soupV"></span></div><div class="seg" id="soup"></div></div>
@@ -422,7 +425,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
     <div class="row" style="flex-wrap:wrap;align-items:center">
       <select id="dMode" style="flex:1 1 200px"><option value="gyomu">業務日誌（この日のまとめ・毎日印刷）</option><option value="day">この日の全員（個人日誌の入力）</option><option value="month">1人の1か月</option></select>
       <select id="dRes" class="hide" style="flex:1 1 160px"></select>
-      <button class="btn" id="dPrint" style="flex:none">印刷</button><button class="btn" id="ocCsvBtn" style="flex:none" title="この月のオンコール当番（担当・件数・内容）を給与計算アプリ用に出します">オンコールCSV（給与計算用）</button><button class="btn" id="serveCsvBtn" style="flex:none" title="この月の配膳・下膳（セット）とごはん大盛りを入居者ごとに出します（請求書づくり用）">配膳・下膳・大盛りCSV（請求用）</button>
+      <button class="btn" id="dPrint" style="flex:none">印刷</button><button class="btn" id="ocCsvBtn" style="flex:none" title="この月のオンコール当番（担当・件数・内容）を給与計算アプリ用に出します">オンコールCSV（給与計算用）</button><button class="btn" id="serveCsvBtn" style="flex:none" title="この月の配膳・下膳（セット）とごはん大盛りを入居者ごとに出します（請求書づくり用）">配膳・下膳・大盛り・キャンセルCSV（請求用）</button>
     </div>
     <div class="muted" style="margin-top:4px">職員LINEを取り込むと、投稿がAIで入居者ごとの日誌文に整えられてここに入ります（出所：LINE）。手で書き足すこともできます。日付は上の「‹ ›」で動かします。</div>
   </div>
@@ -541,7 +544,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 <div class="toast" id="toast"></div>
 <script src="parsers.js?v=mv20261127d"></script>
 <script src="kiroku.js?v=mv20261127d"></script>
-<script src="app.js?v=tl20261205d"></script>
+<script src="app.js?v=cx20261206a"></script>
 <script src="base.js?v=mv20261127d"></script>
 <script src="money.js?v=r8118"></script>
 </body>

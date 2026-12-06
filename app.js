@@ -309,19 +309,19 @@ async function ocCsv(ym){ const [y,m]=ym.split('-').map(Number); const nx=`${m==
 async function ocCsvDownload(){ const ym=(D.date||ymdOf(new Date())).slice(0,7); busy(true); try{ const {csv,rows}=await ocCsv(ym); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=`オンコール当番_${ym}.csv`; document.body.appendChild(a); a.click(); a.remove(); const noStaff=rows.filter(x=>!x.staff).length; toast(`${ym} のオンコール当番 ${rows.length}日分を出しました`+(noStaff?`（担当が空の日 ${noStaff}日）`:'')); }catch(e){ toast('出せませんでした: '+e.message); } finally{ busy(false); } }
 // 配膳・下膳とごはん大盛りの1か月CSV（請求書づくり用）2026/11/27・大盛り 2026/12/03
 async function serveCsvDownload(){ const ym=(D.date||ymdOf(new Date())).slice(0,7); busy(true); try{
-  const m=await api('month',{ym}); const meals=(m.meals||[]).filter(x=>x['配膳']==='あり'||x['下膳']==='あり'||x['大盛り']==='あり');
+  const m=await api('month',{ym}); const meals=(m.meals||[]).filter(x=>x['配膳']==='あり'||x['下膳']==='あり'||x['大盛り']==='あり'||x['キャンセル']==='あり');
   const room={},nm={}; (D.allResidents||D.residents||[]).forEach(r=>{room[r.id]=r['部屋']||'';nm[r.id]=r['氏名'];});
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"'; const ML=['朝食','昼食','おやつ','夕食'];
   const byDay={}; meals.forEach(x=>{const k=x['利用者ID']+'|'+x['日付'];(byDay[k]||(byDay[k]={rid:x['利用者ID'],name:nm[x['利用者ID']]||x['氏名'],date:x['日付'],m:{}})).m[x['食事']]=x;});
   const rows=Object.values(byDay).sort((a,b)=>String(room[a.rid]).localeCompare(String(room[b.rid]),'ja',{numeric:true})||a.name.localeCompare(b.name,'ja')||a.date.localeCompare(b.date));
-  const on=x=>!!x&&(x['配膳']==='あり'||x['下膳']==='あり'); const big=x=>!!x&&x['大盛り']==='あり'; const ML3=['朝食','昼食','夕食'];
-  const tot={}; rows.forEach(r=>{const t=tot[r.rid]||(tot[r.rid]={name:r.name,h:0,b:0});ML.forEach(k=>{const x=r.m[k];if(on(x))t.h++;if(big(x))t.b++;});});
+  const on=x=>!!x&&(x['配膳']==='あり'||x['下膳']==='あり'); const big=x=>!!x&&x['大盛り']==='あり'; const cxl=x=>!!x&&x['キャンセル']==='あり'; const ML3=['朝食','昼食','夕食'];
+  const tot={}; rows.forEach(r=>{const t=tot[r.rid]||(tot[r.rid]={name:r.name,h:0,b:0,c:0});ML.forEach(k=>{const x=r.m[k];if(on(x))t.h++;if(big(x))t.b++;if(cxl(x))t.c++;});});
   const head=['日付','曜日','部屋','氏名'].concat(ML,['配膳・下膳回数'],ML3.map(k=>k+'大盛り'),['大盛り回数']);
-  const lines=[head.map(q).join(',')].concat(rows.map(r=>{const c=ML.map(k=>r.m[k]),c3=ML3.map(k=>r.m[k]);return [r.date,wdJ(r.date),room[r.rid],r.name].concat(c.map(x=>on(x)?'○':'')).concat([c.filter(on).length]).concat(c3.map(x=>big(x)?'○':'')).concat([c3.filter(big).length]).map(q).join(',');}));
-  lines.push('',['【'+ym+' の合計】','','部屋','氏名','配膳・下膳回数','ごはん大盛り回数','大盛りの金額（100円×回数）'].map(q).join(','));
-  Object.entries(tot).sort((a,b)=>String(room[a[0]]).localeCompare(String(room[b[0]]),'ja',{numeric:true})).forEach(([rid,t])=>lines.push(['','',room[rid],t.name,t.h,t.b,t.b*100].map(q).join(',')));
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')+'\r\n'],{type:'text/csv'})); a.download=`配膳下膳_大盛り_${ym}.csv`; document.body.appendChild(a); a.click(); a.remove();
-  toast(`${ym} の配膳・下膳・大盛りを出しました（${Object.keys(tot).length}名・${rows.length}日分）`); }catch(e){ toast('出せませんでした: '+e.message); } finally{ busy(false); } }
+  const lines=[head.map(q).join(',')].concat(rows.map(r=>{const c=ML.map(k=>r.m[k]),c3=ML3.map(k=>r.m[k]);return [r.date,wdJ(r.date),room[r.rid],r.name].concat(c.map(x=>on(x)?'○':'')).concat([c.filter(on).length]).concat(c3.map(x=>big(x)?'○':'')).concat([c3.filter(big).length]).concat(c.map(x=>cxl(x)?'○':'')).concat([c.filter(cxl).length]).map(q).join(',');}));
+  lines.push('',['【'+ym+' の合計】','','部屋','氏名','配膳・下膳回数','ごはん大盛り回数','大盛りの金額（100円×回数）','食事キャンセル回数（3日前を過ぎたキャンセル）'].map(q).join(','));
+  Object.entries(tot).sort((a,b)=>String(room[a[0]]).localeCompare(String(room[b[0]]),'ja',{numeric:true})).forEach(([rid,t])=>lines.push(['','',room[rid],t.name,t.h,t.b,t.b*100,t.c].map(q).join(',')));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')+'\r\n'],{type:'text/csv'})); a.download=`配膳下膳_大盛り_キャンセル_${ym}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  toast(`${ym} の配膳・下膳・大盛り・キャンセルを出しました（${Object.keys(tot).length}名・${rows.length}日分）`); }catch(e){ toast('出せませんでした: '+e.message); } finally{ busy(false); } }
 // ハウス全体の記録（オンコールなど）を押すと、その日の個人日誌へ
 function hxBind(sel){ $$(sel+' .hx-write').forEach(b=>b.onclick=async e=>{ e.stopPropagation(); const x=houseExt().find(v=>String(v.id||'')===b.dataset.hx); if(!x) return; b.disabled=true; let l=[]; try{ l=await hxLinked(x); if(!l.length&&hxIsOC(x)&&!RO()&&await hxPickLine(x)) l=await hxLinked(x); }catch(er){} b.disabled=false; if(l.length===1) return hxJump(l[0]); if(l.length) return hxPick(x,l); openHX(x); }); }
 // ハウス全体の記録に対応する個人日誌（この記録から書いたもの＋オンコールは前日昼〜当日のオンコール記録）2026/11/22
@@ -448,6 +448,7 @@ function renderEntry(){
   const syms=(m['症状']||'').split(',').filter(Boolean); $$('#sym button').forEach(b=>b.classList.toggle('on',syms.includes(b.dataset.v)));
   $$('#serve button').forEach(b=>b.classList.toggle('on',m[b.dataset.k]==='あり')); // 配膳・下膳 2026/11/27
   $$('#large button').forEach(b=>b.classList.toggle('on',m['大盛り']==='あり')); $('#largeF').style.display=D.meal==='おやつ'?'none':''; // ごはん大盛り（＋100円）2026/12/03
+  $$('#cancelF button').forEach(b=>b.classList.toggle('on',m['キャンセル']==='あり')); // 食事キャンセル（3日前を過ぎたキャンセル・キャンセル料の請求用）2026/12/06
   $('#memo').value=m['備考']||''; $('#staffPrev').textContent=m['記入者']?`（この食事の前回の記入者：${m['記入者']}）`:''; ['staple','side','soup'].forEach(pkSync); staffLock(); renderBowel(); renderUrine();
   $('#delMeal').style.display=m.id?'':'none';
   renderInfo();
@@ -491,7 +492,7 @@ $('#saveMeal').onclick=async()=>{
   const staff=$('#staff').value; if(!staff) return ng('記入者を選んでください（下の「記入者」）',$('#staff')); LSs('hc_staff',staff); LSs('hc_staff_at',String(Date.now())); msg.textContent='';
   const rec={id:(mealOf(r.id,D.meal)||{}).id||'', '日付':D.date,'食事':D.meal,'利用者ID':r.id,'氏名':r['氏名'],'主食':staple,'副食':noMeal?staple:side,'汁物':noMeal?'':segVal('soup'),'服薬':segVal('med'),'服薬時刻':(()=>{ const v=segVal('med'); if(v!=='済') return ''; const cur=mealOf(r.id,D.meal); if(cur&&cur['服薬']==='済'&&cur['服薬時刻']) return cur['服薬時刻']; const n=new Date(); return pad(n.getHours())+':'+pad(n.getMinutes()); })(),'水分':segVal('water'),'食事形態':$('#form').value,
     '症状':$$('#sym button.on').map(b=>b.dataset.v).join(','),'備考':$('#memo').value.trim(),'記入者':staff,
-    '配膳':$('#serve [data-k="配膳"]').classList.contains('on')?'あり':'','下膳':$('#serve [data-k="配膳"]').classList.contains('on')?'あり':'','大盛り':(D.meal!=='おやつ'&&$('#large [data-k="大盛り"]').classList.contains('on'))?'あり':''}; // 配膳・下膳はセット（ボタン1つ）／ごはん大盛り（＋100円）
+    '配膳':$('#serve [data-k="配膳"]').classList.contains('on')?'あり':'','下膳':$('#serve [data-k="配膳"]').classList.contains('on')?'あり':'','大盛り':(D.meal!=='おやつ'&&$('#large [data-k="大盛り"]').classList.contains('on'))?'あり':'','キャンセル':$('#cancelF [data-k="キャンセル"]').classList.contains('on')?'あり':''}; // 配膳・下膳はセット（ボタン1つ）／ごはん大盛り（＋100円）
   try{ busy(true); $('#saveMeal').disabled=true; $('#saveMeal').textContent='保存中…'; const saved=await api('saveMeal',{record:rec}); D.day.meals=D.day.meals.filter(m=>!(m['利用者ID']===r.id&&m['食事']===D.meal)); D.day.meals.push(saved); toast(`${r['氏名']} ${D.meal} 保存しました`); msg.style.color='#1f7a3a'; msg.textContent=`✓ ${D.meal} 保存しました`; setTimeout(()=>{ msg.textContent=''; msg.style.color='#c0392b'; },3000); renderEntry(); renderToday(); }
   catch(e){ msg.textContent='⚠ 保存できませんでした: '+e.message; toast('保存失敗: '+e.message); } finally{ busy(false); $('#saveMeal').disabled=false; $('#saveMeal').textContent='保存'; }
 };
@@ -971,7 +972,7 @@ boot();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 
 if($('#ocBtn')) $('#ocBtn').onclick=openOC; if($('#ocCsvBtn')) $('#ocCsvBtn').onclick=ocCsvDownload; if($('#serveCsvBtn')) $('#serveCsvBtn').onclick=serveCsvDownload;
-$$('#serve button,#large button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+$$('#serve button,#large button,#cancelF button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
 // 新しい版が出たら知らせる（開きっぱなしの端末が古い画面のまま動かないように）2026/11/22
 (function(){ const mine=((document.querySelector('script[src*="app.js?v="]')||{}).src||'').split('v=')[1]||'';
   const check=async()=>{ try{ const t=await (await fetch('index.html?x='+Date.now(),{cache:'no-store'})).text(); const m=t.match(/app\.js\?v=([\w]+)/); if(!m||!mine||m[1]===mine||document.getElementById('newVer')) return;
