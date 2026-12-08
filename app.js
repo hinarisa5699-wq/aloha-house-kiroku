@@ -578,7 +578,10 @@ function calendarHtml(ym, evByDay, title, sub, legend){
 // ===== 一覧 =====
 // 利用者1人の表（記録・月間予定表・週）は、入居予定の人も選べる（入居前から予定を見たい・米澤さん 2026/12/03）
 const lResList=()=>D.activeResidents||D.residents;
-$('#lMode').onchange=()=>{ $('#lRes').classList.toggle('hide',!['month','cal','week'].includes($('#lMode').value)); renderList(); };
+$('#lMode').onchange=()=>{ $('#lRes').classList.toggle('hide',!['month','cal','week'].includes($('#lMode').value)); $('#lHideMoneyL').classList.toggle('hide',!['cal','week'].includes($('#lMode').value)); renderList(); };
+$('#lHideMoney').onchange=()=>renderList();
+// 本人に渡す予定表：お金の予定は出さない。利用料を預ける日（安藝さんの「利用料の受取 ○円」）だけ「アロハハウスへ ○円を預ける」と書く 2026/12/08
+function selfSch(list){ if(!$('#lHideMoney')||!$('#lHideMoney').checked) return list; return list.flatMap(s=>{ if(s['種別']!=='お金') return [s]; const m=String(s['内容']||'').match(/利用料の受取\s*([\d,]+)円/); return m?[{...s,'内容':`アロハハウスへ ${m[1]}円を預ける`,'担当':''}]:[]; }); }
 $('#lRes').onchange=renderList; $('#printBtn').onclick=()=>window.print();
 async function renderList(){
   const mode=$('#lMode').value; const out=$('#listOut'); out.classList.toggle('board',mode==='board');
@@ -633,7 +636,7 @@ async function renderList(){
     const base=new Date(D.date+'T00:00:00'); const mon=new Date(base); mon.setDate(base.getDate()-((base.getDay()+6)%7)); // 月曜はじまり
     const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; const days=[...Array(7)].map((_,i)=>{ const d=new Date(mon); d.setDate(mon.getDate()+i); return d; });
     out.innerHTML='<div class="muted">読み込み中…</div>';
-    try{ const list=(await api('schedulesFrom',{from:fmt(days[0]),residentId:rid})).filter(x=>x['日付']<=fmt(days[6]));
+    try{ const list=selfSch((await api('schedulesFrom',{from:fmt(days[0]),residentId:rid})).filter(x=>x['日付']<=fmt(days[6])));
       const tk=t=>{ t=t||'99:99'; return /^\d:/.test(t)?'0'+t:t; };
       let h=`<div class="calsheet"><div style="display:flex;align-items:baseline;gap:12px;margin-bottom:6px"><h2 style="margin:0;font-size:17px">${esc(r['氏名'])} 様　週間予定表</h2><span class="muted">${days[0].getFullYear()}年${days[0].getMonth()+1}月${days[0].getDate()}日〜${days[6].getMonth()+1}月${days[6].getDate()}日</span><span style="margin-left:auto;font-size:11px"><span class="sch nurse">訪問看護</span><span class="sch rehab">訪問リハ</span><span class="sch helper">訪問介護</span><span class="sch day">デイ</span><span class="sch manual">往診・受診・入院等</span><span class="sch money">お金</span></span></div><table class="cal week"><thead><tr>`;
       h+=days.map(d=>`<th class="${d.getDay()===0?'sun':d.getDay()===6?'sat':''}">${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）</th>`).join('')+'</tr></thead><tbody><tr>';
@@ -647,7 +650,7 @@ async function renderList(){
     try{
       if(mode==='cal'){
         const rid=$('#lRes').value; const r=lResList().find(x=>x.id===rid); if(!r) return;
-        const m={schedules:(await api('schedulesFrom',{from:ym+'-01',residentId:rid})).filter(s=>s['日付'].startsWith(ym))}; const by={};
+        const m={schedules:selfSch((await api('schedulesFrom',{from:ym+'-01',residentId:rid})).filter(s=>s['日付'].startsWith(ym)))}; const by={};
         for(const s of m.schedules){ const d=+s['日付'].slice(8); (by[d]=by[d]||[]).push({start:s['開始'],end:s['終了'],cls:schCls(s),text:fmtSch(s).replace(/^\S+\s/,'')}); }
         out.innerHTML=calendarHtml(ym,by,`${esc(r['氏名'])} 様　予定表`,`（${m.schedules.length}件）`,'<span class="sch nurse">訪問看護</span><span class="sch rehab">訪問リハ</span><span class="sch helper">訪問介護</span><span class="sch day">デイ</span><span class="sch manual">往診・受診・入院等</span><span class="sch money">お金</span>');
       } else {

@@ -376,6 +376,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
     <div class="row noprint" style="margin-bottom:8px">
       <select id="lMode"><option value="day">この日の全員</option><option value="month">利用者1人の1か月（記録）</option><option value="cal">利用者1人の月間予定表（カレンダー）</option><option value="week">利用者1人の週間予定表（この日を含む週）</option><option value="calall">全員の予定一覧（日×入居者）</option><option value="notes">この日の様子・特記</option><option value="board">この日の予定（A4掲示用・ホワイトボード）</option><option value="staff">この日の予定（職員ごと）</option><option value="tline">職員の1日の予定（時間軸・シフト）</option><option value="info">入居者一覧（基本情報・関係先）</option></select>
       <select id="lRes" class="hide"></select>
+      <label id="lHideMoneyL" class="hide" style="flex:none;white-space:nowrap;font-size:13px"><input type="checkbox" id="lHideMoney"> お金のことを隠す（本人に渡す用）</label>
       <button class="btn" id="printBtn" style="flex:none">印刷</button>
     </div>
     <div id="listOut" class="scroll"></div>
@@ -544,7 +545,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 <div class="toast" id="toast"></div>
 <script src="parsers.js?v=mv20261127d"></script>
 <script src="kiroku.js?v=mv20261127d"></script>
-<script src="app.js?v=cx20261206b"></script>
+<script src="app.js?v=cx20261208a"></script>
 <script src="base.js?v=mv20261127d"></script>
 <script src="money.js?v=r8118"></script>
 </body>
