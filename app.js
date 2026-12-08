@@ -581,7 +581,7 @@ const lResList=()=>D.activeResidents||D.residents;
 $('#lMode').onchange=()=>{ $('#lRes').classList.toggle('hide',!['month','cal','week'].includes($('#lMode').value)); $('#lHideMoneyL').classList.toggle('hide',!['cal','week'].includes($('#lMode').value)); renderList(); };
 $('#lHideMoney').onchange=()=>renderList();
 // 本人に渡す予定表：お金の予定は出さない。利用料を預ける日（安藝さんの「利用料の受取 ○円」）だけ「アロハハウスへ ○円を預ける」と書く 2026/12/08
-function selfSch(list){ if(!$('#lHideMoney')||!$('#lHideMoney').checked) return list; return list.flatMap(s=>{ if(s['種別']!=='お金') return [s]; const m=String(s['内容']||'').match(/利用料の受取\s*([\d,]+)円/); return m?[{...s,'内容':`アロハハウスへ ${m[1]}円を預ける`,'担当':''}]:[]; }); }
+function selfSch(list){ if(!$('#lHideMoney')||!$('#lHideMoney').checked) return list; return list.flatMap(s=>{ if(s['種別']!=='お金') return /入金|保護費|年金|振込|引出|引落|お小遣い|精算|支払|扶助|[\d,]+円/.test(String(s['内容']||''))?[]:[s]; const m=String(s['内容']||'').match(/利用料の受取\s*([\d,]+)円/); return m?[{...s,'内容':`アロハハウスへ ${m[1]}円を預ける`,'担当':''}]:[]; }); }
 $('#lRes').onchange=renderList; $('#printBtn').onclick=()=>window.print();
 async function renderList(){
   const mode=$('#lMode').value; const out=$('#listOut'); out.classList.toggle('board',mode==='board');
