@@ -262,7 +262,7 @@ function ocShort(duty,staff,rows){ if(!rows.length) return ''; const nm=id=>{ co
 function openOC(){ staffExpire(); let ov=$('#ocOv'); if(!ov){ ov=document.createElement('div'); ov.id='ocOv'; ov.className='ov'; document.body.appendChild(ov); }
   const now=new Date(); const duty=now.getHours()<12?addDay(ymdOf(now),-1):ymdOf(now); const cur=LS('hc_staff')||'';
   const resOpts='<option value="">（入居者を選ぶ）</option>'+D.residents.map(r=>`<option value="${r.id}">${esc(r['部屋'])} ${esc(r['氏名'])}</option>`).join('');
-  ov.innerHTML=`<div class="ovbox"><h2 style="margin:0 0 6px">📞 オンコール報告</h2><div class="muted" style="margin-bottom:6px">当番明けに当番の人が入力します。保存すると個人日誌・業務日誌に入ります。呼び出しがあったときは、ポータルの「アロハハウス」グループにメッセージが届きます（0件のときは送りません）。</div>
+  ov.innerHTML=`<div class="ovbox"><button type="button" class="ovx" id="ocX" aria-label="閉じる">✕</button><h2 style="margin:0 0 6px;padding-right:44px">📞 オンコール報告</h2><div class="muted" style="margin-bottom:6px">当番明けに当番の人が入力します。保存すると個人日誌・業務日誌に入ります。呼び出しがあったときは、ポータルの「アロハハウス」グループにメッセージが届きます（0件のときは送りません）。</div>
    <div class="field"><div class="lb"><span><b>① 当番の日</b>（夜の当番に入った日）</span></div><input type="date" id="ocDate" value="${duty}"></div>
    <div class="field"><div class="lb"><span><b>② 当番の人</b></span></div><select id="ocStaff"><option value="">（選択）</option>${D.staff.map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
    <div id="ocBody"><div class="field"><div class="lb"><span><b>③ 呼び出し</b></span></div><div class="seg" id="ocHas"><button type="button" data-v="0" class="on">なし（0件）</button><button type="button" data-v="1">あり</button></div></div>
@@ -276,7 +276,7 @@ function openOC(){ staffExpire(); let ov=$('#ocOv'); if(!ov){ ov=document.create
   const addRow=()=>{ $('#ocRows').insertAdjacentHTML('beforeend',rowHtml()); const c=$$('#ocRows .ocrow').pop(); c.querySelector('[data-k="del"]').onclick=()=>{ c.remove(); upd(); }; c.oninput=upd; c.onchange=upd; upd(); };
   $('#ocHas').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; $$('#ocHas button').forEach(x=>x.classList.toggle('on',x===b)); const has=b.dataset.v==='1'; $('#ocAdd').classList.toggle('hide',!has); $('#ocRows').classList.toggle('hide',!has); if(has&&!$$('#ocRows .ocrow').length) addRow(); upd(); };
   $('#ocAdd').onclick=addRow; $('#ocDate').onchange=upd; $('#ocStaff').onchange=()=>{ LSs('hc_staff',$('#ocStaff').value); LSs('hc_staff_at',String(Date.now())); upd(); };
-  $('#ocCancel').onclick=()=>ov.classList.add('hide'); upd();
+  $('#ocCancel').onclick=$('#ocX').onclick=()=>ov.classList.add('hide'); upd();
   $('#ocSend').onclick=async()=>{ const duty=$('#ocDate').value, staff=$('#ocStaff').value; const rs=$('#ocHas button.on').dataset.v==='1'?rows():[]; const M=t=>$('#ocMsg').textContent=t;
     if(!duty) return M('当番の日を入れてください'); if(!staff) return M('当番の人を選んでください');
     for(const [i,r] of rs.entries()){ if(!r.t) return M(`${i+1}件目の時刻を入れてください`); if(!r.rid) return M(`${i+1}件目の入居者を選んでください`); if(!r.text) return M(`${i+1}件目の内容を書いてください`); }

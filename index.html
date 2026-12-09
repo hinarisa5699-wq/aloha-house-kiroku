@@ -255,6 +255,10 @@ table.kv th{background:var(--head-bg)}
 .staffbox select{font-size:18px;padding:10px}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px 16px;overflow:auto}
 .ovbox{background:#fff;border-radius:16px;padding:16px;width:100%;max-width:520px;margin-top:40px}
+.ovbox{position:relative;box-sizing:border-box}
+.ovbox input,.ovbox select,.ovbox textarea{max-width:100%;box-sizing:border-box}
+.ovbox input[type=date],.ovbox input[type=time]{width:100%;min-width:0;-webkit-appearance:none;appearance:none}
+.ovx{position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:50%;border:2px solid #b9a48c;background:#fff;font-size:22px;line-height:1;color:#5a4636;cursor:pointer}
 .ovbox select{font-size:18px;padding:10px;width:100%}
 .locked{opacity:.35;pointer-events:none}
 #mcText{margin-top:8px;min-height:70px}
@@ -545,7 +549,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 <div class="toast" id="toast"></div>
 <script src="parsers.js?v=mv20261127d"></script>
 <script src="kiroku.js?v=mv20261127d"></script>
-<script src="app.js?v=cx20261210a"></script>
+<script src="app.js?v=cx20261210b"></script>
 <script src="base.js?v=mv20261127d"></script>
 <script src="money.js?v=r8118"></script>
 </body>
