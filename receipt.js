@@ -1,14 +1,17 @@
 // 領収書（2026/12/15）：今日の予定で「領収書」と書いてあるお金の予定（安藝さんの利用料の受取など）に「🧾 領収書」ボタンを出す。
 // 押すと宛名・金額・但し書き・担当を確認して、A4 1枚に印刷する（上＝お客様にお渡しする分、下＝控え）。印鑑欄はなし。
 const RECEIPT_ISSUER={co:'株式会社イケイケカンパニー', name:'アロハハウス', zip:'〒194-0022', addr:'東京都町田市森野4-17-17', tel:'TEL 042-785-5023'};
-function isReceiptSch(s){ return /お金|金銭/.test(s['種別']||'') && /領収書/.test(s['内容']||''); }
+function isShashokuSch(s){ return !s['利用者ID'] && /カイテク/.test(s['内容']||'') && /社食あり/.test(s['内容']||''); } // カイテク（単発バイト）で社食ありの人（2026/12/15）
+const SHASHOKU_PRICE=200;
+function isReceiptSch(s){ return (/お金|金銭/.test(s['種別']||'') && /領収書/.test(s['内容']||'')) || isShashokuSch(s); }
 function receiptGuess(s){
   const c=String(s['内容']||'');
+  if(isShashokuSch(s)){ const n=c.match(/カイテク出勤[：:]\s*([^（(]+?)さん/); return {amount:SHASHOKU_PRICE, tadashi:'社食代（昼食1食）', to:n?n[1].trim():''}; }
   const m=c.match(/([\d,]{3,})円/); const amount=m?+m[1].replace(/,/g,''):0;
   const p=c.match(/\d+月分[^｜（）・／\s]*/); const what=p?p[0]:'';
   return {amount, tadashi:'アロハハウス利用料'+(what?'（'+what+'）':'')};
 }
-function receiptNo(date,room){ return 'R'+String(date).replace(/-/g,'')+'-'+String(room||'').replace(/\D/g,''); }
+function receiptNo(date,room){ const rm=String(room||'').replace(/\D/g,''); return 'R'+String(date).replace(/-/g,'')+'-'+(rm||'S'); }
 function yen(n){ return '¥'+(+n||0).toLocaleString()+'-'; }
 function jpDate(d){ const [y,m,dd]=String(d).split('-').map(Number); return `${y}年${m}月${dd}日`; }
 function receiptHalf(v,copy){
@@ -33,7 +36,7 @@ function printReceipt(v){
 }
 function openReceipt(s,r){
   const g=receiptGuess(s); const date=s['日付']||D.date||todayStr();
-  const v={no:receiptNo(date,r['部屋']), date, to:String(r['氏名']||''), amount:g.amount, tadashi:g.tadashi, staff:(document.querySelector('#staff')&&document.querySelector('#staff').value)||LS('hc_staff')||''};
+  const v={no:receiptNo(date,r['部屋']), date, to:g.to||String(r['氏名']||''), amount:g.amount, tadashi:g.tadashi, staff:(document.querySelector('#staff')&&document.querySelector('#staff').value)||LS('hc_staff')||''};
   let ov=document.getElementById('rcModal'); if(ov) ov.remove();
   ov=document.createElement('div'); ov.id='rcModal';
   ov.innerHTML=`<div class="rc-box"><h3 style="margin:0 0 8px">🧾 領収書を発行</h3>
