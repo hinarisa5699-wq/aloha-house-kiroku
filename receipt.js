@@ -28,7 +28,7 @@ function receiptHalf(v,copy){
 function printReceipt(v){
   let area=document.getElementById('receiptPrint'); if(!area){ area=document.createElement('div'); area.id='receiptPrint'; document.body.appendChild(area); }
   area.innerHTML=receiptHalf(v,false)+'<div class="rc-cut">✂ - - - - - - - - - - - - きりとり - - - - - - - - - - - - ✂</div>'+receiptHalf(v,true);
-  document.body.classList.add('print-receipt'); const off=()=>document.body.classList.remove('print-receipt');
+  document.body.classList.add('print-receipt'); const pg=document.createElement('style'); pg.id='rcPage'; pg.textContent='@page{size:A4 portrait;margin:10mm}'; document.head.appendChild(pg); /* 領収書のときだけ縦（ほかの印刷は横のまま）2026/12/15 */ const off=()=>{ document.body.classList.remove('print-receipt'); const s=document.getElementById('rcPage'); if(s) s.remove(); };
   window.addEventListener('afterprint',off,{once:true}); setTimeout(()=>window.print(),80); setTimeout(off,60000);
 }
 function openReceipt(s,r){
@@ -64,7 +64,6 @@ function openReceipt(s,r){
 #rcModal input{display:block;width:100%;box-sizing:border-box;font-size:16px;padding:6px 8px;border:2px solid #999;border-radius:6px;margin-top:2px}
 #receiptPrint{display:none}
 @media print{
-  @page{size:A4 portrait;margin:10mm}
   body.print-receipt>*:not(#receiptPrint){display:none!important}
   body.print-receipt #receiptPrint{display:block;font-family:"Yu Mincho","Hiragino Mincho ProN",serif;color:#000}
   .rc-half{height:128mm;box-sizing:border-box;padding:6mm 10mm;border:1px solid #000;position:relative}
