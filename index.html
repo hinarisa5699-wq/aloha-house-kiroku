@@ -101,7 +101,7 @@ table.cal th{border:1px solid #9aa3ad;background:#eef1f4;font-size:12px;padding:
 table.cal th.sun,table.cal td .d.sun{color:#c0392b} table.cal th.sat,table.cal td .d.sat{color:#1d4ed8}
 table.cal td{border:1px solid #9aa3ad;vertical-align:top;padding:2px 3px;height:72px;font-size:11px}
 /* 印刷前に高さを測るときだけ、印刷と同じ大きさにする（app.js の beforeprint） */
-.calsheet.calmeasure table.cal td{height:91px;font-size:11.3px;padding:1px 3px} .calsheet.calmeasure .ev{line-height:1.2} .calsheet.calmeasure table.cal{width:100%}
+.calsheet.calmeasure table.cal td{height:83px;font-size:11.3px;padding:1px 3px} .calsheet.calmeasure .ev{line-height:1.2} .calsheet.calmeasure table.cal{width:100%}
 @media print{table.cal tr{break-inside:avoid}}
 table.cal td.out{background:#f6f7f8} table.cal td .d{font-weight:700;font-size:12px}
 table.cal.week td{height:230px;font-size:12px} table.cal.week th{font-size:13px;padding:5px} table.cal.week td.today{background:#fffbe6} table.cal.week .ev{font-size:12px;margin:3px 0;padding:2px 4px}
@@ -167,7 +167,7 @@ table.grid.tr-menu td{font-size:13px;padding:4px 5px}
   body.print-base main>*:not(#printArea){display:none!important} body.print-base #printArea{display:block} body.print-base .psheet{page-break-after:always;font-size:10pt} body.print-base .psheet:last-child{page-break-after:auto} body.print-base table.grid{font-size:9pt} body.print-base .tr-box{background:none!important} body.print-base .psheet.tr table.grid{font-size:10pt}
   header,nav.tabs,.noprint{display:none!important} main{padding:0;max-width:none} body{background:#fff}
   .card{border:none;padding:0} table.grid{font-size:10pt} @page{size:A4 landscape;margin:8mm}
-  table.cal td{height:24mm;font-size:8.5pt;padding:1px 3px} .ev{background:none!important;line-height:1.2} .calsheet{page-break-inside:avoid;break-inside:avoid}
+  table.cal td{height:22mm;font-size:8.5pt;padding:1px 3px} .ev{background:none!important;line-height:1.2} .calsheet{page-break-inside:avoid;break-inside:avoid} .card:has(>.calsheet){border:none!important;padding:0!important;margin:0!important;box-shadow:none!important}
   /* 日誌の印刷：縦A4、入居者ごとに枠、途中で切れないように */
   body.print-diary main>*:not(#p-diary){display:none!important} body.print-diary #p-diary{display:block} body.print-diary #diaryOut{page:diary}
   body.print-diary #diaryOut>h2{font-size:14pt;margin:0 0 6px} body.print-diary #diaryOut .card{border:1px solid #888;border-radius:0;padding:4px 8px;margin:0 0 6px;page-break-inside:avoid}
@@ -280,6 +280,9 @@ body.ro nav.tabs button[data-p="set"]{display:none}
 body.ro #p-sch > .card:first-child,body.ro #moneyCard,body.ro #p-sch [data-edit],body.ro #p-sch .btn.danger,body.ro #p-base [data-edit],body.ro [data-x],body.ro #extList .danger{display:none!important}
 body.ro #p-entry.nostaff .lockable{opacity:1;pointer-events:auto}
 body.ro::before{content:"閲覧のみ（編集はできません）";display:block;position:sticky;top:0;z-index:50;background:#555;color:#fff;text-align:center;font-weight:700;padding:4px;font-size:13px}
+
+/* 印刷：あとから書いたオレンジ配色の main の余白・カードの枠が印刷にも効いて、予定表がはみ出していた 2026-12-23 */
+@media print{main{padding:0!important;max-width:none!important;margin:0!important} .card:has(.calsheet){border:none!important;padding:0!important;margin:0!important;box-shadow:none!important;border-radius:0!important} table.cal{min-width:0!important}}
 </style>
 </head>
 <body>

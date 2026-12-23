@@ -1056,12 +1056,12 @@ function tlHtml(ds,sd,schedules){
 // 月間予定表（カレンダー）は印刷で必ずA4横1枚に収める 2026-12-23
 // 予定が多い月は行が伸びて2枚目にはみ出していたので、印刷の直前に表の高さを測って縮小（zoom）する。印刷が終わったら元に戻す
 (function(){
-  const PW=1062, PH=690; // A4横・余白8mmの印刷範囲（96dpi換算、見出し分を少し引く）
+  const PW=1040, PH=660; // A4横・余白8mmの印刷範囲（96dpi換算、見出し分を少し引く）
   window.addEventListener('beforeprint',()=>{
     document.querySelectorAll('.calsheet').forEach(el=>{ if(!el.offsetParent) return;
       el.style.zoom=''; el.style.width=''; el.classList.add('calmeasure'); let s=1; // 印刷と同じ大きさ（マス24mm・文字8.5pt）にして測る
       for(let i=0;i<5;i++){ el.style.width=Math.round(PW/s)+'px'; const h=el.scrollHeight; const ns=Math.min(1,PH/h); if(Math.abs(ns-s)<0.01){ s=ns; break; } s=ns; }
-      el.classList.remove('calmeasure'); el.style.width=Math.round(PW/s)+'px'; el.style.zoom=String(Math.floor(s*100)/100); el.dataset.fit='1'; });
+      el.classList.remove('calmeasure'); if(s>=0.99){ el.style.width=''; el.style.zoom=''; return; } /* 収まるときは何もしない */ s=Math.floor(s*100)/100; el.style.width=Math.round(PW/s)+'px'; el.style.zoom=String(s); el.dataset.fit='1'; });
   });
   window.addEventListener('afterprint',()=>{ document.querySelectorAll('.calsheet[data-fit]').forEach(el=>{ el.style.zoom=''; el.style.width=''; delete el.dataset.fit; }); });
 })();
