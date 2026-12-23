@@ -283,6 +283,8 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 
 /* 印刷：あとから書いたオレンジ配色の main の余白・カードの枠が印刷にも効いて、予定表がはみ出していた 2026-12-23 */
 @media print{main{padding:0!important;max-width:none!important;margin:0!important} .card:has(.calsheet){border:none!important;padding:0!important;margin:0!important;box-shadow:none!important;border-radius:0!important} table.cal{min-width:0!important}}
+/* 手で入れた「その他」のメモ（夕食キャンセル等）は画面だけ。印刷（本人・ご家族に渡す予定表）には出さない 2026-12-23 */
+@media print{table.cal .ev.memo{display:none!important}}
 </style>
 </head>
 <body>

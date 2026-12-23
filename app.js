@@ -585,7 +585,10 @@ const lResList=()=>D.activeResidents||D.residents;
 $('#lMode').onchange=()=>{ $('#lRes').classList.toggle('hide',!['month','cal','week'].includes($('#lMode').value)); $('#lHideMoneyL').classList.toggle('hide',!['cal','week'].includes($('#lMode').value)); renderList(); };
 $('#lHideMoney').onchange=()=>renderList();
 // 本人に渡す予定表：お金の予定は出さない。利用料を預ける日（安藝さんの「利用料の受取 ○円」）だけ「アロハハウスへ ○円を預ける」と書く 2026/12/08
-function selfSch(list){ if(!$('#lHideMoney')||!$('#lHideMoney').checked) return list; return list.flatMap(s=>{ if(s['種別']!=='お金') return /入金|保護費|年金|振込|引出|引落|お小遣い|精算|支払|扶助|[\d,]+円/.test(String(s['内容']||''))?[]:[s]; const m=String(s['内容']||'').match(/利用料の受取\s*([\d,]+)円/); return m?[{...s,'内容':`アロハハウスへ ${m[1]}円を預ける`,'担当':''}]:[]; }); }
+// 予定表（月間・週間）には、LINE・トークから自動で拾った「その他」のメモ（「訪問時間がルートの関係で変更」「夕食の依頼（娘が来られないため）」など）は出さない。予定ではなく連絡・引き継ぎのため（日誌・引き継ぎには残る）2026-12-23
+const isMemoSch=s=>s['種別']==='その他';
+function calSch(list){ return list.filter(s=>!(isMemoSch(s)&&s['出所']!=='手入力')); }
+function selfSch(list){ list=calSch(list); if(!$('#lHideMoney')||!$('#lHideMoney').checked) return list; return list.flatMap(s=>{ if(s['種別']!=='お金') return /入金|保護費|年金|振込|引出|引落|お小遣い|精算|支払|扶助|[\d,]+円/.test(String(s['内容']||''))?[]:[s]; const m=String(s['内容']||'').match(/利用料の受取\s*([\d,]+)円/); return m?[{...s,'内容':`アロハハウスへ ${m[1]}円を預ける`,'担当':''}]:[]; }); }
 $('#lRes').onchange=renderList; $('#printBtn').onclick=()=>window.print();
 async function renderList(){
   const mode=$('#lMode').value; const out=$('#listOut'); out.classList.toggle('board',mode==='board');
@@ -655,10 +658,10 @@ async function renderList(){
       if(mode==='cal'){
         const rid=$('#lRes').value; const r=lResList().find(x=>x.id===rid); if(!r) return;
         const m={schedules:selfSch((await api('schedulesFrom',{from:ym+'-01',residentId:rid})).filter(s=>s['日付'].startsWith(ym)))}; const by={};
-        for(const s of m.schedules){ const d=+s['日付'].slice(8); (by[d]=by[d]||[]).push({start:s['開始'],end:s['終了'],cls:schCls(s),text:fmtSch(s).replace(/^\S+\s/,'')}); }
+        for(const s of m.schedules){ const d=+s['日付'].slice(8); (by[d]=by[d]||[]).push({start:s['開始'],end:s['終了'],cls:schCls(s)+(isMemoSch(s)?' memo':''),text:fmtSch(s).replace(/^\S+\s/,'')}); }
         out.innerHTML=calendarHtml(ym,by,`${esc(r['氏名'])} 様　予定表`,`（${m.schedules.length}件）`,'<span class="sch nurse">訪問看護</span><span class="sch rehab">訪問リハ</span><span class="sch helper">訪問介護</span><span class="sch day">デイ</span><span class="sch manual">往診・受診・入院等</span><span class="sch money">お金</span>');
       } else {
-        const list=await api('schedulesFrom',{from:ym+'-01'}); const sch=list.filter(s=>s['日付'].startsWith(ym));
+        const list=calSch(await api('schedulesFrom',{from:ym+'-01'})); const sch=list.filter(s=>s['日付'].startsWith(ym));
         let h=`<h2 style="font-size:15px;margin:0 0 6px">予定一覧　${y}年${mo}月</h2><table class="grid stk1"><tr><th style="width:70px">日</th>`+D.residents.map(r=>`<th>${esc(r['氏名'])}</th>`).join('')+'</tr>';
         for(let d=1;d<=days;d++){ const ds=`${ym}-${pad(d)}`; const dow=new Date(y,mo-1,d).getDay();
           h+=`<tr><td style="color:${dow===0?'#c0392b':dow===6?'#1d4ed8':'inherit'}">${d}(${WD[dow]})</td>`+D.residents.map(r=>`<td style="text-align:left">${sch.filter(s=>s['日付']===ds&&s['利用者ID']===r.id).sort((a,b)=>(a['開始']||'').localeCompare(b['開始']||'')).map(s=>`<span class="sch ${schCls(s)}">${esc(fmtSch(s))}</span>`).join('')}</td>`).join('')+'</tr>'; }
