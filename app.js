@@ -1016,8 +1016,10 @@ function tlHtml(ds,sd,schedules){
     r.sub=String(sh.text||'').replace(/\n/g,' ');
     // 「遅番＋夕方送迎16-17 9:30-18:30」のように名前の中に別の時間があると、送迎の16-17だけで帯が出ていた（2026/12/24）。名前の最後に書いてある勤務時間を使う
     const lt=String(sh.label||'').match(/(\d{1,2}:\d{2})\s*[-〜~～]\s*(\d{1,2}:\d{2})\s*$/); const sS=lt?lt[1]:sh.start, sE=lt?lt[2]:sh.end;
-    if(/兼務\(デイ→訪問\)/.test(sh.label)){ add(r,'day',sS,'12:30','デイ'); add(r,'visit','13:30',sE,'訪問'); }
-    else if(/兼務\(訪問→デイ\)/.test(sh.label)){ add(r,'visit',sS,'12:30','訪問'); add(r,'day','13:30',sE,'デイ'); }
+    // 兼務の日は休憩で午前・午後が切り替わる。休憩をずらした日（11:00・12:00など）はその時間で切り替える（2026/12/24）
+    const kb=tlMin(sh.break_start)!=null?tlMin(sh.break_start):tlMin('12:30'); const kS=`${Math.floor(kb/60)}:${pad(kb%60)}`, kE=`${Math.floor((kb+60)/60)}:${pad((kb+60)%60)}`;
+    if(/兼務\(デイ→訪問\)/.test(sh.label)){ add(r,'day',sS,kS,'デイ'); add(r,'visit',kE,sE,'訪問'); }
+    else if(/兼務\(訪問→デイ\)/.test(sh.label)){ add(r,'visit',sS,kS,'訪問'); add(r,'day',kE,sE,'デイ'); }
     else add(r,k,sS,sE,lab);
     if(sh.break_start){ const b=tlMin(sh.break_start); add(r,'brk',sh.break_start,`${Math.floor((b+60)/60)}:${pad((b+60)%60)}`,'休憩'); }
   }
