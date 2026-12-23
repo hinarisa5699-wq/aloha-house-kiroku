@@ -1014,9 +1014,11 @@ function tlHtml(ds,sd,schedules){
   for(const sh of shifts){ const st=byId[String(sh.staff_id)]; if(!st) continue; const r=rowOf(st.name,st); if(sh.off){ r.off=sh.off; continue; }
     const k=kindOf(sh,st); r.kind=k; const lab=k==='cook'?'調理':(k==='day'&&/^看護/.test(sh.label||''))?'デイ':((sh.label||'').replace(/^[(（]\d+[)）]\s*/,'').replace(/\s*\d{1,2}(:\d{2})?\s*[-〜~～]\s*\d{1,2}(:\d{2})?/,'').trim()||sh.label||'');
     r.sub=String(sh.text||'').replace(/\n/g,' ');
-    if(/兼務\(デイ→訪問\)/.test(sh.label)){ add(r,'day',sh.start,'12:30','デイ'); add(r,'visit','13:30',sh.end,'訪問'); }
-    else if(/兼務\(訪問→デイ\)/.test(sh.label)){ add(r,'visit',sh.start,'12:30','訪問'); add(r,'day','13:30',sh.end,'デイ'); }
-    else add(r,k,sh.start,sh.end,lab);
+    // 「遅番＋夕方送迎16-17 9:30-18:30」のように名前の中に別の時間があると、送迎の16-17だけで帯が出ていた（2026/12/24）。名前の最後に書いてある勤務時間を使う
+    const lt=String(sh.label||'').match(/(\d{1,2}:\d{2})\s*[-〜~～]\s*(\d{1,2}:\d{2})\s*$/); const sS=lt?lt[1]:sh.start, sE=lt?lt[2]:sh.end;
+    if(/兼務\(デイ→訪問\)/.test(sh.label)){ add(r,'day',sS,'12:30','デイ'); add(r,'visit','13:30',sE,'訪問'); }
+    else if(/兼務\(訪問→デイ\)/.test(sh.label)){ add(r,'visit',sS,'12:30','訪問'); add(r,'day','13:30',sE,'デイ'); }
+    else add(r,k,sS,sE,lab);
     if(sh.break_start){ const b=tlMin(sh.break_start); add(r,'brk',sh.break_start,`${Math.floor((b+60)/60)}:${pad((b+60)%60)}`,'休憩'); }
   }
   for(const p of plans){ const st=byId[String(p.staff_id)]; if(!st) continue; const r=rowOf(st.name,st); add(r,'plan',p.start,p.end,p.title); if(!r.sub) r.sub=(p.start?p.start+(p.end?'-'+p.end:''):'')+' '+p.title; }
