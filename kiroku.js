@@ -326,7 +326,9 @@ function buildExtRows(results, opt){
     for(const nm in (res.diag.staff||{})){ const s=res.diag.staff[nm]; staffCounts[nm]=(staffCounts[nm]||0)+s.n; }
     for(const key in res.users){ const u=res.users[key];
       const isDiary=normName(u.name)===logUser; const resident=isDiary?null:matchResident(u.name);
-      if(!isDiary&&!resident) continue;
+      // 外部デイの方（ハウスに住んでいないデイの利用者）の記録も「day:氏名」で残す（基本タブの外部デイで機能訓練などを見るため）2026-12-23
+      const dayU=(!isDiary&&!resident&&opt.dayUsers&&normName(u.name))?{id:'day:'+normName(u.name),'氏名':String(u.name).trim()}:null;
+      if(!isDiary&&!resident&&!dayU) continue;
       let pend=[]; for(const r of u.records){ const m=(r.content||'').trim().match(/^[（(]\s*[★☆]?\s*([^（）()]{2,12})\s*[)）]$/); if(m){ pend.forEach(x=>{ if(!x.recorder) x.recorder=m[1]; }); pend=[]; r._skip=true; } else { pend.push(r); } }
       let lastTime='', morning=false, lastDate='';
       for(const r of u.records){ if(r._skip) continue; const date=kirokuDate(r,ym); if(!date||date.slice(0,7)!==ym) continue; let content=(r.content||'').replace(/\s+/g,' ').trim(); if(!content||/^\d+$/.test(content)) continue;
@@ -343,7 +345,7 @@ function buildExtRows(results, opt){
             if(sg.resident) diary.push({'日付':date,'時刻':time,'利用者ID':sg.resident.id,'氏名':sg.resident['氏名'],'種別':(sg.kind&&sg.kind!=='特記')?sg.kind:(isMorningRec?'モーニングコール':(sg.kind||r.kind||'')),'内容':sg.text,'記録者':r.recorder||'','出所':'ハウス日誌',_tInh:tInh});
             else if(sg.text.replace(/[\s、。]/g,'').length>=4) diary.push({'日付':date,'時刻':time,'利用者ID':'','氏名':'（全体）','種別':sg.kind||(/地震|災害|避難|停電|火災|緊急/.test(sg.text)?'緊急':'')||r.kind||'','内容':sg.text,'記録者':r.recorder||'','出所':'ハウス日誌',_tInh:tInh}); // 名前のない文（地震・設備・全体の様子など）はハウス全体の記録として残す
           }
-        } else own.push({'日付':date,'時刻':time,'利用者ID':resident.id,'氏名':resident['氏名'],'種別':r.kind||'','内容':content,'記録者':r.recorder||'','出所':'介護記録',_tInh:tInh});
+        } else { const who=resident||dayU; own.push({'日付':date,'時刻':time,'利用者ID':who.id,'氏名':who['氏名'],'種別':r.kind||'','内容':content,'記録者':r.recorder||'','出所':'介護記録',_tInh:tInh}); }
       }
     }
   }

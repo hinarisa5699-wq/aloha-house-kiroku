@@ -440,7 +440,16 @@ const P={rid:null, stats:{}, edit:{}};
 const TIMES=['起床時','朝','昼','夕','就寝時','頓服'];
 const profOf=(rid,key)=>{ const r=D.profiles.find(p=>p['利用者ID']===String(rid)&&p['キー']===key); if(!r) return null; try{ return JSON.parse(r['値']); }catch(e){ return r['値']; } };
 async function saveProf(rid,key,value){ await api('saveProfile',{residentId:String(rid),key,value}); D.profiles=D.profiles.filter(p=>!(p['利用者ID']===String(rid)&&p['キー']===key)); D.profiles.push({'利用者ID':String(rid),'キー':key,'値':JSON.stringify(value)}); }
-const cur=()=>D.allResidents.find(r=>r.id===P.rid)||D.residents[0];
+const isDayId=id=>String(id||'').startsWith('day:');
+// 外部デイの方（ハウスに住んでいないデイサービスの利用者）。ID は day:氏名（空白なし）。基本情報はプロフィール basic、記録はデイタブレットの介護記録 2026-12-23
+function dayUserList(){ const m=new Map(); const nm=id=>{ const b=profOf(id,'basic')||{}; return b.name||''; };
+  for(const p of D.profiles||[]){ const id=p['利用者ID']; if(isDayId(id)&&!m.has(id)) m.set(id,{id,'氏名':nm(id)||id.slice(4),'部屋':'外部デイ'}); }
+  for(const e of (P.dayExt||[])){ const id=e['利用者ID']; if(isDayId(id)&&!m.has(id)) m.set(id,{id,'氏名':nm(id)||e['氏名']||id.slice(4),'部屋':'外部デイ'}); }
+  const kana=r=>((profOf(r.id,'basic')||{}).kana||r['氏名']); return [...m.values()].sort((a,b)=>kana(a).localeCompare(kana(b),'ja')); }
+async function loadDayExt(force){ if(P.dayExt&&!force&&Date.now()-(P.dayExtAt||0)<10*60*1000) return; const n=new Date(); const out=[];
+  for(let i=0;i<3;i++){ const d=new Date(n.getFullYear(),n.getMonth()-i,1); const ym=`${d.getFullYear()}-${pad(d.getMonth()+1)}`; try{ const mo=await api('month',{ym}); (mo.ext||[]).forEach(e=>{ if(isDayId(e['利用者ID'])) out.push(e); }); }catch(e){} }
+  P.dayExt=out; P.dayExtAt=Date.now(); }
+const cur=()=>P.mode==='day'?(dayUserList().find(r=>r.id===P.dayRid)||dayUserList()[0]):(D.allResidents.find(r=>r.id===P.rid)||D.residents[0]);
 const fmtD=s=>s?String(s).replace(/-/g,'/'):'';
 const nl=s=>esc(s).replace(/\n/g,'<br>');
 function ageFromBirth(b){ if(!b) return ''; const a=new Date(b+'T00:00:00'), n=new Date(); let y=n.getFullYear()-a.getFullYear(); if(n.getMonth()<a.getMonth()||(n.getMonth()===a.getMonth()&&n.getDate()<a.getDate())) y--; return y; }
@@ -494,7 +503,9 @@ function bathHtml(b){
 }
 
 // ---------- 画面 ----------
-function fillRes(){ const sel=$('#bRes'); const v=P.rid; sel.innerHTML=(D.activeResidents||D.residents).map(r=>`<option value="${r.id}">${esc(r['部屋'])} ${esc(r['氏名'])}</option>`).join(''); if(v&&D.residents.some(r=>r.id===v)) sel.value=v; P.rid=sel.value; }
+function fillRes(){ $$('#bMode button').forEach(b=>b.classList.toggle('on',b.dataset.v===(P.mode||'res'))); ['bPrintSheet','bPrintSheetAll'].forEach(id=>{ const el=$('#'+id); if(el) el.classList.toggle('hide',P.mode==='day'); });
+  if(P.mode==='day'){ const sel=$('#bRes'); const list=dayUserList(); sel.innerHTML=list.length?list.map(r=>`<option value="${esc(r.id)}">${esc(r['氏名'])} 様</option>`).join(''):'<option value="">（外部デイの方がまだいません）</option>'; if(P.dayRid&&list.some(r=>r.id===P.dayRid)) sel.value=P.dayRid; P.dayRid=sel.value; return; }
+  const sel=$('#bRes'); const v=P.rid; sel.innerHTML=(D.activeResidents||D.residents).map(r=>`<option value="${r.id}">${esc(r['部屋'])} ${esc(r['氏名'])}</option>`).join(''); if(v&&D.residents.some(r=>r.id===v)) sel.value=v; P.rid=sel.value; }
 function card(id,title,view,btn){ return `<div class="card" id="bc-${id}"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">${title}</h2>${btn!==false?`<button class="btn" data-edit="${id}" style="flex:none">編集</button>`:''}</div><div class="bview scroll" style="margin-top:6px">${view}</div><div class="bform hide" style="margin-top:8px"></div></div>`; }
 // 通所介護計画書（拡張機能がカイポケから取り込む。キー dayplan）
 function dayplanHtml(dp,forPrint){
@@ -528,6 +539,7 @@ function hncsheetHtml(h){
   return out;
 }
 function renderBase(){
+  if(P.mode==='day') return renderDayBase();
   const r=cur(); if(!r){ $('#baseOut').innerHTML='<div class="card">入居者が登録されていません</div>'; return; }
   P.rid=r.id; const b=profOf(r.id,'basic')||{}; const fam=profOf(r.id,'family')||[]; const meds=profOf(r.id,'meds')||{times:{}}; const dis=profOf(r.id,'diseases')||[]; const bath=profOf(r.id,'bath')||{}; const tr=trainingOf(r); const cs=contactsOf(r.id);
   const age=ageFromBirth(b.birth);
@@ -544,6 +556,18 @@ function renderBase(){
   $$('#baseOut [data-edit]').forEach(btn=>btn.onclick=()=>openEdit(btn.dataset.edit));
   loadStats(r.id).then(st=>{ if(P.rid===r.id&&$('#bStats')) $('#bStats').innerHTML=statsHtml(st); });
 }
+// ----- 外部デイの方の基本ページ 2026-12-23 -----
+const kunrenParse=t=>{ t=String(t||''); const cat=(t.match(/カテゴリ[:：]\s*([^、【]+)/)||[])[1]||''; const nai=(t.match(/訓練内容[:：]\s*([^、【]+)/)||[])[1]||''; const sp=(t.match(/【特記】([\s\S]*)/)||[])[1]||''; const main=[cat.trim(),nai.trim()].filter(Boolean).join('・'); return (main||t.replace(/【特記】[\s\S]*/,'').trim())+(sp?`（${sp.replace(/\s+/g,' ').trim()}）`:''); };
+function dayKunrenHtml(rid){ const ex=(P.dayExt||[]).filter(e=>e['利用者ID']===rid&&e['種別']==='機能訓練').sort((a,b)=>(b['日付']+(b['時刻']||'')).localeCompare(a['日付']+(a['時刻']||'')));
+  if(!ex.length) return '<span class="muted">デイタブレットの介護記録に、この3か月の機能訓練の記録はありません（介護記録を取り込むと入ります）</span>';
+  return `<table class="grid"><tr><th>日付</th><th>内容</th><th>記録者</th></tr>${ex.slice(0,30).map(e=>`<tr><td>${esc(fmtD(e['日付']))}</td><td class="l" style="white-space:normal">${esc(kunrenParse(e['内容']))}</td><td>${esc(e['記録者']||'')}</td></tr>`).join('')}</table>`; }
+async function renderDayBase(){ const out=$('#baseOut'); if(!P.dayExt){ out.innerHTML='<div class="card muted">外部デイの方を読み込み中…</div>'; await loadDayExt(); fillRes(); }
+  const r=cur(); if(!r){ out.innerHTML='<div class="card">外部デイの方はまだ登録されていません。デイタブレットの介護記録を取り込むと出てきます。</div>'; return; }
+  P.dayRid=r.id; const b=profOf(r.id,'basic')||{}; const age=ageFromBirth(b.birth); const tr=trainingOf(r);
+  const basic=`<table class="grid kv"><tr><th>ふりがな</th><td>${esc(b.kana||'')}</td><th>性別</th><td>${esc(b.sex||'')}</td></tr><tr><th>生年月日</th><td>${b.birth?esc(wareki(b.birth))+`（${age}歳）`:''}</td><th>要介護度</th><td>${esc(b.careLevel||'')}</td></tr><tr><th>認定期限</th><td>${esc(fmtD(b.certTo||''))}</td><th>保険者</th><td>${esc(b.insurer||'')}</td></tr><tr><th>居宅（ケアマネ）</th><td>${esc([b.kyotaku,b.careMgr].filter(Boolean).join('　'))}</td><th>本人電話</th><td>${telLink(b.tel||'')}</td></tr><tr><th>住所</th><td colspan="3">${esc(b.address||'')}</td></tr><tr><th>主治医</th><td colspan="3">${esc([b.hospital,b.doctor].filter(Boolean).join('　'))}${b.hospitalTel?'　'+telLink(b.hospitalTel):''}</td></tr>${b.memo?`<tr><th>メモ</th><td colspan="3">${nl(b.memo)}</td></tr>`:''}</table><div class="muted" style="font-size:11.5px">外部デイの方（ハウスには住んでいない方）です。</div>`;
+  const trV=tr?trainingView(tr,r,false):'<span class="muted">未登録（「編集」で作成）</span>';
+  out.innerHTML=card('basic','基本情報（外部デイ）',basic)+card('training','個別機能訓練メニュー（20分）',trV)+card('kunrenlog','デイの機能訓練の記録（デイタブレットの介護記録・3か月）',dayKunrenHtml(r.id),false)+card('dayact','デイサービスでの活動（好き・苦手・行った活動）',dayactHtml(profOf(r.id,'dayact')));
+  $$('#baseOut [data-edit]').forEach(btn=>btn.onclick=()=>openEdit(btn.dataset.edit)); }
 function trainingView(t,r,forPrint){
   const v=t.vitals||{}; const menu=(t.menu||[]);
   return `<div class="tr-sum">${nl(t.summary||'')}</div>
@@ -564,7 +588,8 @@ function grid(cols){ return `<div class="mform">${cols.join('')}</div>`; }
 function openEdit(id){
   const r=cur(); const box=$(`#bc-${id} .bform`); const view=$(`#bc-${id} .bview`); let h='';
   const b=profOf(r.id,'basic')||{};
-  if(id==='basic'){ h=grid([inp('ふりがな',r['ふりがな']),`<label class="muted">性別<select data-k="性別"><option value="">—</option><option ${b.sex==='男'?'selected':''}>男</option><option ${b.sex==='女'?'selected':''}>女</option></select></label>`,inp('生年月日',b.birth,'','date'),inp('入居日',r['入居日'],'','date'),inp('要介護度',b.careLevel,'要介護2 など'),inp('認定期間（開始）',b.certFrom,'','date'),inp('認定期間（終了）',b.certTo,'','date'),inp('被保険者番号',b.insuredNo),inp('医療保険',b.medical,'後期高齢者 など'),inp('食事形態',r['食事形態']),inp('本人電話',b.tel),inp('メモ',r['メモ'])]); }
+  if(id==='basic'&&isDayId(r.id)){ h=grid([inp('氏名',b.name||r['氏名']),inp('ふりがな',b.kana),`<label class="muted">性別<select data-k="性別"><option value="">—</option><option ${b.sex==='男'?'selected':''}>男</option><option ${b.sex==='女'?'selected':''}>女</option></select></label>`,inp('生年月日',b.birth,'','date'),inp('要介護度',b.careLevel,'要介護2 など'),inp('認定期限',b.certTo,'','date'),inp('保険者',b.insurer),inp('居宅（ケアマネ事業所）',b.kyotaku),inp('ケアマネ',b.careMgr),inp('本人電話',b.tel),inp('主治医（病院）',b.hospital),inp('医師',b.doctor),inp('病院の電話',b.hospitalTel)])+inp('住所',b.address)+ta('メモ',b.memo,'',40); }
+  else if(id==='basic'){ h=grid([inp('ふりがな',r['ふりがな']),`<label class="muted">性別<select data-k="性別"><option value="">—</option><option ${b.sex==='男'?'selected':''}>男</option><option ${b.sex==='女'?'selected':''}>女</option></select></label>`,inp('生年月日',b.birth,'','date'),inp('入居日',r['入居日'],'','date'),inp('要介護度',b.careLevel,'要介護2 など'),inp('認定期間（開始）',b.certFrom,'','date'),inp('認定期間（終了）',b.certTo,'','date'),inp('被保険者番号',b.insuredNo),inp('医療保険',b.medical,'後期高齢者 など'),inp('食事形態',r['食事形態']),inp('本人電話',b.tel),inp('メモ',r['メモ'])]); }
   else if(id==='disease'){ const dis=profOf(r.id,'diseases')||[]; h=ta('既往歴（要約・一覧や今日の画面に出る短い文）',r['既往歴'],'例：高血圧、糖尿病、腰椎圧迫骨折（R6）',50)+`<div style="margin-top:6px"><b>既往・現病の一覧</b></div><div class="scroll"><table class="grid" id="disRows"><tr><th>区分</th><th>傷病名</th><th>病院</th><th>医師</th><th>科</th><th>電話</th><th>受診</th><th></th></tr>${dis.map(disRow).join('')}</table></div><button class="btn" type="button" id="disAdd">＋ 行を追加</button>`+ta('特記事項',b.special,'',50)+'<div class="muted">主治医は「関係事業所・連絡先」の種別「主治医・病院」で登録します（往診の曜日などはメモへ）。</div>'; }
   else if(id==='vital'){ const bath=profOf(r.id,'bath')||{}; h=`<div class="muted" style="margin-bottom:4px">入浴OKの目安（範囲を外れたら看護師へ確認）　<button class="btn" type="button" id="bathSuggest" style="padding:4px 10px">平均から提案</button></div>`+grid([inp('体温 上限（℃）',bath.tempMax,'37.5','number'),inp('血圧上 下限',bath.sbpMin,'','number'),inp('血圧上 上限',bath.sbpMax,'','number'),inp('血圧下 上限',bath.dbpMax,'','number'),inp('脈拍 下限',bath.pulseMin,'','number'),inp('脈拍 上限',bath.pulseMax,'','number'),inp('SpO2 下限（%）',bath.spo2Min,'','number')])+ta('メモ（この方の注意点）',bath.note,'例：普段から血圧が低い方。数値だけでなくふらつきの有無で判断',50); }
   else if(id==='meds'){ const m=profOf(r.id,'meds')||{times:{}}; h=`<label class="muted">管理方法<select data-k="管理"><option value="">—</option>${['自己管理','一包化・自己管理','ハウスで預かり・声かけ','ハウスで預かり・手渡し','訪看が管理','家族が管理'].map(x=>`<option ${m.manage===x?'selected':''}>${x}</option>`).join('')}</select></label>`+grid(TIMES.map(t=>ta(t,(m.times||{})[t],'薬名や「ヘルパー声かけ」など',56)))+ta('注意点',m.note,'例：朝食後薬の飲み忘れが多い。訪問したヘルパーが確認',50); }
@@ -593,7 +618,8 @@ const val=(box,k)=>{ const el=box.querySelector(`[data-k="${k}"]`); return el?el
 const rowsOf=(box,sel)=>[...box.querySelectorAll(sel+' tr')].slice(1).map(tr=>{ const o={}; tr.querySelectorAll('[data-k]').forEach(el=>o[el.dataset.k]=el.type==='checkbox'?el.checked:el.value.trim()); return o; });
 async function saveEdit(id,box){
   const r=cur(); try{ busy(true);
-    if(id==='basic'){ const b=profOf(r.id,'basic')||{}; Object.assign(b,{sex:val(box,'性別'),birth:val(box,'生年月日'),careLevel:val(box,'要介護度'),certFrom:val(box,'認定期間（開始）'),certTo:val(box,'認定期間（終了）'),insuredNo:val(box,'被保険者番号'),medical:val(box,'医療保険'),tel:val(box,'本人電話')}); await saveProf(r.id,'basic',b);
+    if(id==='basic'&&isDayId(r.id)){ const b=profOf(r.id,'basic')||{}; Object.assign(b,{name:val(box,'氏名')||b.name||r['氏名'],kana:val(box,'ふりがな'),sex:val(box,'性別'),birth:val(box,'生年月日'),careLevel:val(box,'要介護度'),certTo:val(box,'認定期限'),insurer:val(box,'保険者'),kyotaku:val(box,'居宅（ケアマネ事業所）'),careMgr:val(box,'ケアマネ'),tel:val(box,'本人電話'),hospital:val(box,'主治医（病院）'),doctor:val(box,'医師'),hospitalTel:val(box,'病院の電話'),address:val(box,'住所'),memo:val(box,'メモ')}); await saveProf(r.id,'basic',b); }
+    else if(id==='basic'){ const b=profOf(r.id,'basic')||{}; Object.assign(b,{sex:val(box,'性別'),birth:val(box,'生年月日'),careLevel:val(box,'要介護度'),certFrom:val(box,'認定期間（開始）'),certTo:val(box,'認定期間（終了）'),insuredNo:val(box,'被保険者番号'),medical:val(box,'医療保険'),tel:val(box,'本人電話')}); await saveProf(r.id,'basic',b);
       const upd=await api('updateResident',{id:r.id,'ふりがな':val(box,'ふりがな'),'入居日':val(box,'入居日'),'食事形態':val(box,'食事形態'),'メモ':val(box,'メモ')}); applyRes(r.id,upd); }
     else if(id==='disease'){ const b=profOf(r.id,'basic')||{}; b.special=val(box,'特記事項'); await saveProf(r.id,'basic',b); await saveProf(r.id,'diseases',rowsOf(box,'#disRows').filter(d=>d.name||d.hospital)); const upd=await api('updateResident',{id:r.id,'既往歴':val(box,'既往歴（要約・一覧や今日の画面に出る短い文）')}); applyRes(r.id,upd); }
     else if(id==='vital'){ const g=k=>val(box,k); await saveProf(r.id,'bath',{tempMax:g('体温 上限（℃）'),sbpMin:g('血圧上 下限'),sbpMax:g('血圧上 上限'),dbpMax:g('血圧下 上限'),pulseMin:g('脈拍 下限'),pulseMax:g('脈拍 上限'),spo2Min:g('SpO2 下限（%）'),note:g('メモ（この方の注意点）')}); }
@@ -666,7 +692,7 @@ function coverPage(list){ const c=profOf('', 'trainCover')||TRAIN_SEED.cover||{}
   <div class="tr-h">困ったときの連絡先</div><table class="grid"><tr><th>こんなとき</th><th>連絡先</th></tr>${(c.contacts||[]).map(x=>`<tr><td class="l">${esc(x.when)}</td><td class="l">${esc(x.to)}</td></tr>`).join('')}</table>
   <div class="small" style="margin-top:8px">${esc(c.footer||'')}</div></div>`; }
 async function printSheet(){ const r=cur(); const st=await loadStats(r.id); printHtml(sheetHtml(r,st),true); }
-function printTrain(all){ const list=(all?D.residents:[cur()]).filter(r=>trainingOf(r)); if(!list.length) return toast('機能訓練メニューが登録されている入居者がいません'); printHtml((all?coverPage(list):'')+list.map(trainPage).join(''),true); }
+function printTrain(all){ const list=(all?D.residents.concat(dayUserList()):[cur()]).filter(r=>r&&trainingOf(r)); if(!list.length) return toast('機能訓練メニューが登録されている方がいません'); printHtml((all?coverPage(list):'')+list.map(trainPage).join(''),true); }
 async function printAllSheets(){ let h=''; for(const r of D.residents){ h+=sheetHtml(r,await loadStats(r.id)); } printHtml(h,true); }
 
 // ---------- 表紙の編集 ----------
@@ -679,7 +705,8 @@ function editCover(){ const c=profOf('', 'trainCover')||TRAIN_SEED.cover||{conta
 
 // ---------- 配線 ----------
 window.renderBaseTab=function(){ fillRes(); renderBase(); };
-$('#bRes').onchange=()=>{ P.rid=$('#bRes').value; renderBase(); };
+$('#bRes').onchange=()=>{ if(P.mode==='day') P.dayRid=$('#bRes').value; else P.rid=$('#bRes').value; renderBase(); };
+$('#bMode').onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; P.mode=b.dataset.v; if(P.mode==='day') await loadDayExt(); fillRes(); renderBase(); };
 $('#bPrintSheet').onclick=printSheet; $('#bPrintSheetAll').onclick=printAllSheets; $('#bPrintTrain').onclick=()=>printTrain(false); $('#bPrintTrainAll').onclick=()=>printTrain(true); $('#bCover').onclick=editCover;
 $('#asPdf').onchange=e=>{ const f=e.target.files[0]; if(f) importAssessment(f); e.target.value=''; };
 window.openBase=function(rid){ P.rid=rid; show('base'); };

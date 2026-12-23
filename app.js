@@ -775,13 +775,13 @@ $('#impKiroku').onchange=async e=>{
   const st=$('#extStatus'); const ym=$('#extYM').value; const logUser=$('#logUser').value;
   try{ busy(true); st.textContent='PDFを読み取り中…（枚数が多いと1〜2分かかります）';
     const results=[]; for(const f of e.target.files){ results.push(await parseKirokuDoc(await readPdf(f))); }
-    const {own,diary,staffCounts,pages}=buildExtRows(results,{residents:D.residents,ym,logUser});
+    const {own,diary,staffCounts,pages}=buildExtRows(results,{residents:D.residents,ym,logUser,dayUsers:true});
     if(!own.length&&!diary.length) throw new Error(`${pages}ページ読みましたが、対象月(${ym})の入居者・ハウス日誌の記録が見つかりませんでした。対象月とPDFの種類を確認してください`);
     st.textContent='保存中…';
     const a=await api('importExt',{key:ym+'|介護記録',rows:own}); const b=await api('importExt',{key:ym+'|ハウス日誌',rows:diary});
     const addedStaff=await mergeStaff(staffCandidates(staffCounts,D.staff));
     stampImport(['介護記録']);
-    st.textContent=`${pages}ページ → 入居者本人の記録 ${a.added}件、ハウス日誌 ${b.added}件（うち全体扱い ${diary.filter(x=>!x['利用者ID']).length}件）を保存しました`+(addedStaff?`。記録者 ${addedStaff}名を記入者に追加しました`:'');
+    st.textContent=`${pages}ページ → 入居者本人と外部デイの方の記録 ${a.added}件（うち外部デイ ${own.filter(x=>String(x['利用者ID']).startsWith('day:')).length}件）、ハウス日誌 ${b.added}件（うち全体扱い ${diary.filter(x=>!x['利用者ID']).length}件）を保存しました`+(addedStaff?`。記録者 ${addedStaff}名を記入者に追加しました`:'');
     loadDay(); loadExtList();
   }catch(err){ st.textContent='エラー: '+err.message; console.error(err); } finally{ busy(false); e.target.value=''; }
 };

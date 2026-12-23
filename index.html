@@ -439,6 +439,7 @@ body.ro::before{content:"閲覧のみ（編集はできません）";display:blo
 
 <section class="panel" id="p-base">
   <div class="card noprint">
+    <div class="seg" id="bMode" style="margin-bottom:6px"><button type="button" data-v="res" class="on">入居者</button><button type="button" data-v="day">外部デイの方</button></div>
     <div class="row" style="flex-wrap:wrap"><select id="bRes" style="flex:1 1 200px"></select><button class="btn" id="bPrintSheet" style="flex:none">基本シート印刷</button><button class="btn" id="bPrintTrain" style="flex:none">訓練メニュー印刷</button></div>
     <div class="row" style="flex-wrap:wrap;margin-top:6px"><button class="btn" id="bPrintSheetAll" style="flex:none">全員の基本シート</button><button class="btn" id="bPrintTrainAll" style="flex:none">全員の訓練メニュー（表紙付き）</button><button class="btn" id="bCover" style="flex:none">表紙の文面</button></div>
     <div id="coverForm" class="hide" style="margin-top:8px"></div>
