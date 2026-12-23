@@ -1052,3 +1052,16 @@ function tlHtml(ds,sd,schedules){
   <table>${head}${body}${crow}${head}</table>
   <div class="tlfoot">出どころ：シフト自動作成くん（${esc(sd.fetched_at||'')}読み込み${sd.confirmed?'・確定済み':'・未確定'}）・アロハハウスアプリの予定（訪問介護・訪問看護はアロハハウス入居者の分だけ）。休憩はシフトに入っている時間だけ表示しています。</div></div>`;
 }
+
+// 月間予定表（カレンダー）は印刷で必ずA4横1枚に収める 2026-12-23
+// 予定が多い月は行が伸びて2枚目にはみ出していたので、印刷の直前に表の高さを測って縮小（zoom）する。印刷が終わったら元に戻す
+(function(){
+  const PW=1062, PH=715; // A4横・余白8mmの印刷範囲（96dpi換算、見出し分を少し引く）
+  window.addEventListener('beforeprint',()=>{
+    document.querySelectorAll('.calsheet').forEach(el=>{ if(!el.offsetParent) return;
+      el.style.zoom=''; el.style.width=''; let s=1;
+      for(let i=0;i<4;i++){ el.style.width=Math.round(PW/s)+'px'; const h=el.scrollHeight; const ns=Math.min(1,PH/h); if(Math.abs(ns-s)<0.01){ s=ns; break; } s=ns; }
+      el.style.width=Math.round(PW/s)+'px'; el.style.zoom=String(s); el.dataset.fit='1'; });
+  });
+  window.addEventListener('afterprint',()=>{ document.querySelectorAll('.calsheet[data-fit]').forEach(el=>{ el.style.zoom=''; el.style.width=''; delete el.dataset.fit; }); });
+})();
