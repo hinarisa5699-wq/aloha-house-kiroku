@@ -649,7 +649,7 @@ async function importAssessment(file){
     if(!r){ const du=dayUserList().find(x=>normName(x['氏名'])===normName(a.name)); if(du){ P.mode='day'; P.dayRid=du.id; fillRes(); r=curView(); } }
     if(!r){ r=curView(); if(!confirm(`PDFの氏名「${a.name}」に一致する入居者・外部デイの方がいません。選択中の ${r['氏名']} 様に取り込みますか？`)) { st.textContent='中止しました'; return; } }
     else if(!isDayId(r.id)&&r.id!==P.rid){ P.rid=r.id; $('#bRes').value=r.id; }
-    const b=profOf(r.id,'basic')||{}; const nb={...b}; ['sex','birth','tel','life','current','special'].forEach(k=>{ if(a[k]) nb[k]=a[k]; }); if(a.care.level) nb.careLevel=a.care.level; if(a.care.from){ nb.certFrom=a.care.from; nb.certTo=a.care.to; } if(a.care.insuredNo) nb.insuredNo=a.care.insuredNo; if(a.care.medical) nb.medical=a.care.medical;
+    const b=profOf(r.id,'basic')||{}; const nb={...b}; ['sex','birth','tel','life','current','special'].forEach(k=>{ if(a[k]) nb[k]=a[k]; }); const newer=!b.certTo||!a.care.to||a.care.to>=b.certTo; /* 古いアセスメントで今の認定（カイポケの被保険者証）を上書きしない 2026-12-24 */ if(a.care.level&&newer) nb.careLevel=a.care.level; if(a.care.from&&newer){ nb.certFrom=a.care.from; nb.certTo=a.care.to; } if(a.care.insuredNo) nb.insuredNo=a.care.insuredNo; if(a.care.medical) nb.medical=a.care.medical;
     const items=[{residentId:r.id,key:'basic',value:nb}];
     if(a.family.length) items.push({residentId:r.id,key:'family',value:a.family});
     if(a.diseases.length) items.push({residentId:r.id,key:'diseases',value:a.diseases});
