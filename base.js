@@ -645,8 +645,10 @@ async function importAssessment(file){
     await window.ensurePdf(); const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; const a=await parseAssessmentPdf(doc);
     if(!a.name) throw new Error('アセスメントシートとして読み取れませんでした');
     let r=D.allResidents.find(x=>normName(x['氏名'])===normName(a.name));
-    if(!r){ r=cur(); if(!confirm(`PDFの氏名「${a.name}」に一致する入居者がいません。選択中の ${r['氏名']} 様に取り込みますか？`)) { st.textContent='中止しました'; return; } }
-    else if(r.id!==P.rid){ P.rid=r.id; $('#bRes').value=r.id; }
+    // 外部デイの方（ハウスに住んでいない方）も氏名で探す 2026-12-24
+    if(!r){ const du=dayUserList().find(x=>normName(x['氏名'])===normName(a.name)); if(du){ P.mode='day'; P.dayRid=du.id; fillRes(); r=curView(); } }
+    if(!r){ r=curView(); if(!confirm(`PDFの氏名「${a.name}」に一致する入居者・外部デイの方がいません。選択中の ${r['氏名']} 様に取り込みますか？`)) { st.textContent='中止しました'; return; } }
+    else if(!isDayId(r.id)&&r.id!==P.rid){ P.rid=r.id; $('#bRes').value=r.id; }
     const b=profOf(r.id,'basic')||{}; const nb={...b}; ['sex','birth','tel','life','current','special'].forEach(k=>{ if(a[k]) nb[k]=a[k]; }); if(a.care.level) nb.careLevel=a.care.level; if(a.care.from){ nb.certFrom=a.care.from; nb.certTo=a.care.to; } if(a.care.insuredNo) nb.insuredNo=a.care.insuredNo; if(a.care.medical) nb.medical=a.care.medical;
     const items=[{residentId:r.id,key:'basic',value:nb}];
     if(a.family.length) items.push({residentId:r.id,key:'family',value:a.family});
@@ -661,7 +663,8 @@ async function importAssessment(file){
     for(const s of a.services){ if(!s.office||has(s.office)) continue; cs.push({'氏名':r['氏名'],'種別':KMAP[s.kind]||'行政・その他','事業所':s.office,'担当者':'','連絡先':'','メモ':s.kind}); added++; }
     for(const d of a.diseases){ if(d.type!=='現病'||!d.hospital||has(d.hospital)) continue; cs.push({'氏名':r['氏名'],'種別':'主治医・病院','事業所':d.hospital,'担当者':d.doctor||'','連絡先':d.tel||'','メモ':[d.dept,d.status,d.name].filter(Boolean).join('・')}); added++; }
     if(added){ const saved=await api('saveContacts',{residentId:r.id,rows:cs}); D.contacts=D.contacts.filter(c=>c['利用者ID']!==r.id).concat(saved); }
-    if(!r['既往歴']&&a.diseases.length){ const upd=await api('updateResident',{id:r.id,'既往歴':a.diseases.map(d=>d.name.replace(/^\d{4}[\/年]\d*[\/月]?\d*日?に?/,'').trim()).join('、').slice(0,120)}); applyRes(r.id,upd); }
+    if(isDayId(r.id)&&a.diseases.length){ const b2=profOf(r.id,'basic')||{}; if(!b2.history){ b2.history=a.diseases.map(d=>d.name.replace(/^\d{4}[\/年]\d*[\/月]?\d*日?に?/,'').trim()).join('、').slice(0,120); await saveProf(r.id,'basic',b2); } }
+    else if(!r['既往歴']&&a.diseases.length){ const upd=await api('updateResident',{id:r.id,'既往歴':a.diseases.map(d=>d.name.replace(/^\d{4}[\/年]\d*[\/月]?\d*日?に?/,'').trim()).join('、').slice(0,120)}); applyRes(r.id,upd); }
     st.textContent=`${r['氏名']} 様に取り込みました（関係先 ${added}件追加）`; renderBase();
   }catch(e){ st.textContent='エラー: '+e.message; console.error(e); } finally{ busy(false); }
 }
