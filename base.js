@@ -460,7 +460,35 @@ function ageFromBirth(b){ if(!b) return ''; const a=new Date(b+'T00:00:00'), n=n
 function wareki(b){ if(!b) return ''; const [y,m,d]=b.split('-').map(Number); const e=y>=2019?['令和',y-2018]:y>=1989?['平成',y-1988]:y>=1926?['昭和',y-1925]:['大正',y-1911]; return `${e[0]}${e[1]===1?'元':e[1]}年${m}月${d}日`; }
 const lines=s=>String(s||'').split(/\n/).map(x=>x.trim()).filter(Boolean);
 const seedFor=r=>{ const k=Object.keys(TRAIN_SEED.people||{}).find(n=>normName(n)===normName(r['氏名'])); return k?TRAIN_SEED.people[k]:null; };
-const trainingOf=r=>profOf(r.id,'training')||seedFor(r)||null;
+// 個別機能訓練メニューの下書き（保存も Word の初期値もない方）2026-12-28：
+// 通所介護計画書・既往歴・デイの機能訓練の記録・バイタル平均から20分メニューの下書きを自動で作る。「編集」→「保存」で確定
+function draftTraining(r){
+  const b=profOf(r.id,'basic')||{}; const dp=(profOf(r.id,'dayplan')||{}).plan||{}; const dis=(profOf(r.id,'diseases')||[]).map(d=>d.name).filter(Boolean);
+  const hist=String(r['既往歴']||b.history||'').trim(); const care=b.careLevel||'';
+  const kn=(P.dayExt||[]).filter(e=>e['利用者ID']===r.id&&e['種別']==='機能訓練').map(e=>kunrenParse(e['内容']).replace(/（[\s\S]*）$/,'').trim()).filter(Boolean);
+  const cnt={}; kn.forEach(k=>k.split(/[・、,，\/／]/).map(x=>x.trim()).filter(x=>x&&x.length<=20).forEach(x=>cnt[x]=(cnt[x]||0)+1));
+  const often=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,6);
+  const svc=(dp.services||[]).filter(x=>/訓練|体操|歩行|ストレッチ|筋力|立ち|リハ|運動/.test(x));
+  const goals=[...(dp.shortGoal||[]),...(dp.longGoal||[])].filter(Boolean).slice(0,3);
+  const all=[hist,dis.join('、'),dp.disease||'',dp.risk||''].join(' ');
+  const walk=!/車いす|車椅子|歩行不可|全介助/.test(all+' '+(dp.activity||''));
+  const st=P.stats[r.id]; const rg=(k,f)=>st&&st[k]?`${f(st[k].p10)}〜${f(st[k].p90)}`:'';
+  const vitals=st&&st.n?{temp:rg('temp',f1)?rg('temp',f1)+'℃':'',bp:st.sbp?`${f0(st.sbp.avg)}／${st.dbp?f0(st.dbp.avg):'—'} 前後\n（上は${f0(st.sbp.p10)}〜${f0(st.sbp.p90)}）`:'',pulse:rg('pulse',f0),spo2:rg('spo2',f0)?rg('spo2',f0)+'%':'',weight:st.weight?f1(st.weight.avg)+'kg 前後':''}:{};
+  const sum=[care?`${care}。`:'', hist||dis.slice(0,4).join('、')?`既往：${hist||dis.slice(0,4).join('、')}。`:'', goals.length?`目標：${goals.join('／')}`:''].join('');
+  const menu=[
+    {t:'1分',what:'あいさつ・体調確認',count:'痛み・めまい・気分を聞く'},
+    {t:'3分',what:'深呼吸／肩の上げ下げ／足首の曲げ伸ばし',count:'深呼吸5回・肩10回・足首20回'},
+    {t:'5分',what:'座ったままのストレッチ\n（首・肩・腕・体を横に倒す・ひねる）',count:'各20秒×左右2回'},
+    {t:'5分',what:'座ったまま もも上げ／膝伸ばし'+(walk?'／立ち座り':''),count:'もも上げ左右10回×2\n膝伸ばし左右10回'+(walk?'・立ち座り5回':'')},
+    walk?{t:'4分',what:'歩行（室内を見守りで）',count:'室内1〜2往復'}:{t:'4分',what:'座ったままのボール・タオル体操',count:'10回×2'},
+    {t:'2分',what:'深呼吸・水分・記録',count:'深呼吸5回'}];
+  return {draft:true, summary:sum||'（計画書・既往歴がまだ取り込まれていません）', caution:String(dp.risk||'').replace(/\s+/g,' ').slice(0,80),
+    vitals, vitalsNote:'', history:[...new Set([...often,...svc])].slice(0,6), menu,
+    rules:['開始前に体調とバイタルを確認する。','立ち上がりはゆっくり。座ったまま一呼吸おいてから。','ストレッチは「痛気持ちいい」まで。強く引っ張らない。','回数は目安。疲れた様子があれば減らしてよい。'],
+    stop:['ふらつき・気分が悪い・顔色が悪い','痛みが運動前より強くなった','息切れ・動悸・冷汗'],
+    note:'この欄は計画書・記録から自動で作った下書きです。個別機能訓練計画書と機能訓練指導員の指示を優先してください。'};
+}
+const trainingOf=r=>profOf(r.id,'training')||seedFor(r)||draftTraining(r);
 
 // ---------- バイタル集計（取込記録の内容から） ----------
 function parseVitals(text){
@@ -554,11 +582,11 @@ function renderBase(){
   const medT=(meds.source?`<div class="muted" style="font-size:11.5px">出所：${esc(meds.source)}（薬が変わったら訪看の記録書Ⅰが更新され、翌日反映）</div>`:'')+`<table class="grid"><tr>${TIMES.map(t=>`<th>${t}</th>`).join('')}</tr><tr>${TIMES.map(t=>`<td style="text-align:left;vertical-align:top;min-width:70px">${nl((meds.times||{})[t]||'')||'<span class="muted">—</span>'}</td>`).join('')}</tr></table><div class="muted">管理：${esc(meds.manage||'未設定')}${meds.note?'　'+nl(meds.note):''}</div>`;
   const famT=fam.length?`<table class="grid"><tr><th>氏名</th><th>続柄</th><th>年齢</th><th>同別居</th><th>電話</th><th>住所・メモ</th><th>緊急</th></tr>${fam.map(f=>`<tr><td class="l">${esc(f.name)}</td><td>${esc(f.rel)}</td><td>${esc(f.age)}</td><td>${esc(f.live)}</td><td>${telLink(f.tel)}</td><td class="l" style="white-space:normal">${esc([f.addr,f.note].filter(Boolean).join(' '))}</td><td>${f.emergency?'◎':''}</td></tr>`).join('')}</table>`:'<span class="muted">未登録</span>';
   const conT=cs.length?cs.map(c=>`<div class="ext" style="border-color:#1d6fb8;background:#eef4fb"><b>${esc(c['種別'])}</b> ${esc(c['事業所'])}${c['担当者']?'　'+esc(c['担当者']):''}${c['連絡先']?'　'+telLink(c['連絡先']):''}${c['メモ']?'<br><span class="m">'+esc(c['メモ'])+'</span>':''}</div>`).join(''):'<span class="muted">未登録</span>';
-  const trV=tr?trainingView(tr,r,false)+(profOf(r.id,'training')?'':'<div class="muted">※ 9/19の個別機能訓練メニュー（Word）の内容を初期値として表示しています。「編集」→「保存」で確定します。</div>'):'<span class="muted">未登録（「編集」で作成）</span>';
+  const trV=tr?trainingView(tr,r,false)+(profOf(r.id,'training')?'':tr.draft?'<div class="muted">※ 下書き（自動）です。「編集」→「保存」で確定します。</div>':'<div class="muted">※ 9/19の個別機能訓練メニュー（Word）の内容を初期値として表示しています。「編集」→「保存」で確定します。</div>'):'<span class="muted">未登録（「編集」で作成）</span>';
   const lifeV=(b.life||b.current)?`${b.life?`<div><b>生活歴：</b>${nl(b.life)}</div>`:''}${b.current?`<div style="margin-top:4px"><b>入居前の生活・介護の状況：</b>${nl(b.current)}</div>`:''}`:'<span class="muted">未登録（アセスメントPDFを取り込むと入ります）</span>';
   $('#baseOut').innerHTML=card('basic','基本情報',basic)+card('disease','既往歴・現病・主治医',disease)+(profOf(r.id,'hncsheet')?card('hncsheet','訪問看護の記録（看護記録書Ⅰ・指示書）',hncsheetHtml(profOf(r.id,'hncsheet')),false):'')+(profOf(r.id,'dayplan')?card('dayplan','通所介護計画書（カイポケ）',dayplanHtml(profOf(r.id,'dayplan'),false),false):'')+card('vital','ふだんのバイタル・入浴の目安',`<div id="bStats"><span class="muted">集計中…</span></div><div style="margin-top:6px">${bathHtml(bath)}</div>`)+card('meds','服薬',medT)+card('family','ご家族・緊急連絡先',famT)+card('contacts','関係事業所・連絡先',conT)+card('training','個別機能訓練メニュー（20分）',trV)+(day?card('kunrenlog','デイの機能訓練の記録（デイタブレットの介護記録・3か月）',P.dayExt?dayKunrenHtml(r.id):'<span class="muted">読み込み中…</span>',false):'')+card('dayact','デイサービスでの活動（好き・苦手・行った活動）',dayactHtml(profOf(r.id,'dayact')))+card('life',day?'生活歴・生活の状況':'生活歴・入居前の状況',lifeV);
   $$('#baseOut [data-edit]').forEach(btn=>btn.onclick=()=>openEdit(btn.dataset.edit));
-  loadStats(r.id).then(st=>{ if((day?P.dayRid:P.rid)===r.id&&$('#bStats')) $('#bStats').innerHTML=statsHtml(st); }).catch(()=>{ if($('#bStats')) $('#bStats').innerHTML='<span class="muted">記録なし</span>'; });
+  loadStats(r.id).then(st=>{ if((day?P.dayRid:P.rid)===r.id&&$('#bStats')) $('#bStats').innerHTML=statsHtml(st); if((day?P.dayRid:P.rid)===r.id&&tr&&tr.draft&&$('#bc-training .bview')){ const t2=draftTraining(r); $('#bc-training .bview').innerHTML=trainingView(t2,r,false)+'<div class="muted">※ 下書き（自動）です。「編集」→「保存」で確定します。</div>'; } }).catch(()=>{ if($('#bStats')) $('#bStats').innerHTML='<span class="muted">記録なし</span>'; });
 }
 // ----- 外部デイの方の基本ページ 2026-12-23 -----
 const kunrenParse=t=>{ t=String(t||''); const cat=(t.match(/カテゴリ[:：]\s*([^、【]+)/)||[])[1]||''; const nai=(t.match(/訓練内容[:：]\s*([^、【]+)/)||[])[1]||''; const sp=(t.match(/【特記】([\s\S]*)/)||[])[1]||''; const main=[cat.trim(),nai.trim()].filter(Boolean).join('・'); return (main||t.replace(/【特記】[\s\S]*/,'').trim())+(sp?`（${sp.replace(/\s+/g,' ').trim()}）`:''); };
