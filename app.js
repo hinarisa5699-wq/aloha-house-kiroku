@@ -1023,7 +1023,8 @@ function tlHtml(ds,sd,schedules){
     else add(r,k,sS,sE,lab);
     if(sh.break_start){ const b=tlMin(sh.break_start); add(r,'brk',sh.break_start,`${Math.floor((b+60)/60)}:${pad((b+60)%60)}`,'休憩'); }
   }
-  for(const p of plans){ const st=byId[String(p.staff_id)]; if(!st) continue; const r=rowOf(st.name,st); add(r,'plan',p.start,p.end,p.title); if(!r.sub) r.sub=(p.start?p.start+(p.end?'-'+p.end:''):'')+' '+p.title; }
+  // 前垣茜さん本人の予定（営業・事務・送迎など）は職員の時間軸に出さない（2026/12/28「わたしの予定いれるのもおかしい」）。前垣さんが調理に入る日は「調理ヘルプ」の行に出る
+  for(const p of plans){ const st=byId[String(p.staff_id)]; if(!st) continue; if(tlNorm(st.name)==='前垣茜') continue; const r=rowOf(st.name,st); add(r,'plan',p.start,p.end,p.title); if(!r.sub) r.sub=(p.start?p.start+(p.end?'-'+p.end:''):'')+' '+p.title; }
   // この日の予定（アロハハウスアプリ）：担当が入っている訪介・訪看・機能訓練など
   const resName=id=>{ const x=(D.residents||[]).find(r=>r.id===id)||(D.activeResidents||[]).find(r=>r.id===id); return x?String(x['氏名']).split(/[\s　]/)[0]:''; };
   for(const s of schedules||[]){ const who=String(s['担当']||'').split(/[・、,/／]/).map(x=>x.trim()).filter(Boolean); if(!who.length||!s['開始']) continue;
