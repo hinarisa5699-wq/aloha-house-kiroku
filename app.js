@@ -1020,7 +1020,7 @@ function tlHtml(ds,sd,schedules){
     const kb=tlMin(sh.break_start)!=null?tlMin(sh.break_start):tlMin('12:30'); const kS=`${Math.floor(kb/60)}:${pad(kb%60)}`, kE=`${Math.floor((kb+60)/60)}:${pad((kb+60)%60)}`;
     if(/兼務\(デイ→訪問\)/.test(sh.label)){ add(r,'day',sS,kS,'デイ'); add(r,'visit',kE,sE,'訪問'); }
     else if(/兼務\(訪問→デイ\)/.test(sh.label)){ add(r,'visit',sS,kS,'訪問'); add(r,'day',kE,sE,'デイ'); }
-    else add(r,k,sS,sE,lab);
+    else { add(r,k,sS,sE,lab); /* 役員の手入力（モーニングコールなど）は勤務名ではなく予定なので名前を残す */ if(lab&&!/訪問|早番|遅番|デイ|看護|調理|通し|前半|後半|兼務|カイテク|送迎|ドライバー|応援|オンコール|休/.test(lab)&&r.blocks.length) r.blocks[r.blocks.length-1].keep=true; }
     if(sh.break_start){ const b=tlMin(sh.break_start); add(r,'brk',sh.break_start,`${Math.floor((b+60)/60)}:${pad((b+60)%60)}`,'休憩'); }
   }
   // 前垣茜さん本人の予定（営業・事務・送迎など）は職員の時間軸に出さない（2026/12/28「わたしの予定いれるのもおかしい」）。前垣さんが調理に入る日は「調理ヘルプ」の行に出る
@@ -1043,7 +1043,7 @@ function tlHtml(ds,sd,schedules){
     for(const b of r.blocks){ if(/^(brk|hv|hn|hr|ho)$/.test(b.cls)){ out.push(b); continue; } let segs=[[b.s,b.e]];
       for(const o of over){ segs=segs.flatMap(([a,z])=>o.e<=a||o.s>=z?[[a,z]]:[[a,o.s],[o.e,z]].filter(([x,y])=>y>x)); }
       // 予定（訪問など）が入っていないところに「訪問（午前）」などの勤務名を出さない（2026/12/31「予定ないところに、シフト名前がはいるのは消してほしい」）。勤務名は左の名前の下に出ている。手入力の予定（水色）は名前を残す
-      segs.forEach(([a,z])=>out.push({cls:b.cls,s:a,e:z,label:(b.cls==='plan'&&z-a>=20)?b.label:''})); }
+      segs.forEach(([a,z])=>out.push({cls:b.cls,s:a,e:z,label:((b.cls==='plan'||b.keep)&&z-a>=20)?b.label:''})); }
     r.blocks=out; }
   const list=[...rows.values()].filter(r=>r.blocks.length);
   if(!list.length) return '<p class="muted">この日の勤務・予定がありません（シフト自動作成くんに、この月のシフトが作られているか確かめてください）。</p>';
