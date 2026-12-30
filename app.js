@@ -1036,7 +1036,7 @@ function tlHtml(ds,sd,schedules){
   // 手入力の予定のうち「〇〇様」の訪問は、水色ではなく訪問の色にする（2026/12/30「何色が訪問？わかりにくい」）
   //   末尾が「介護」「医療」＝訪問看護（紫）、それ以外の「様」＝訪問介護（緑）。表示は名字だけ。同じ時間の訪問がもうあれば重ねない
   for(const r of rows.values()){ const hs=r.blocks.filter(b=>/^(hv|hn|hr|ho)$/.test(b.cls));
-    r.blocks=r.blocks.filter(b=>{ if(b.cls!=='plan'||!/様/.test(b.label||'')) return true;
+    r.blocks=r.blocks.filter(b=>{ if(b.cls!=='plan') return true; const t0=String(b.label||'').replace(/^\s*\d{1,2}:\d{2}(\s*[-〜~～]\s*\d{1,2}:\d{2})?\s*/,''); if(!/^[^\s　（(／/]+[\s　]+[^\s　（(]+様/.test(t0)) return true; /* 「水越 大一郎様 介護」の形だけ（送迎先などは対象外） */
       if(hs.some(h=>h.s<b.e&&b.s<h.e)) return false;
       b.cls=/(介護|医療)\s*$/.test(b.label)?'hn':'hv'; b.label=String(b.label).replace(/^\s*\d{1,2}:\d{2}(\s*[-〜~～]\s*\d{1,2}:\d{2})?\s*/,'').split(/[\s　]/)[0].replace(/様.*$/,''); return true; }); }
   for(const r of rows.values()){ const over=r.blocks.filter(b=>/^(brk|hv|hn|hr|ho)$/.test(b.cls)); const out=[];
