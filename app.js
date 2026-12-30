@@ -1042,7 +1042,8 @@ function tlHtml(ds,sd,schedules){
   for(const r of rows.values()){ const over=r.blocks.filter(b=>/^(brk|hv|hn|hr|ho)$/.test(b.cls)); const out=[];
     for(const b of r.blocks){ if(/^(brk|hv|hn|hr|ho)$/.test(b.cls)){ out.push(b); continue; } let segs=[[b.s,b.e]];
       for(const o of over){ segs=segs.flatMap(([a,z])=>o.e<=a||o.s>=z?[[a,z]]:[[a,o.s],[o.e,z]].filter(([x,y])=>y>x)); }
-      segs.forEach(([a,z])=>out.push({cls:b.cls,s:a,e:z,label:z-a>=30?b.label:''})); }
+      // 予定（訪問など）が入っていないところに「訪問（午前）」などの勤務名を出さない（2026/12/31「予定ないところに、シフト名前がはいるのは消してほしい」）。勤務名は左の名前の下に出ている。手入力の予定（水色）は名前を残す
+      segs.forEach(([a,z])=>out.push({cls:b.cls,s:a,e:z,label:(b.cls==='plan'&&z-a>=20)?b.label:''})); }
     r.blocks=out; }
   const list=[...rows.values()].filter(r=>r.blocks.length);
   if(!list.length) return '<p class="muted">この日の勤務・予定がありません（シフト自動作成くんに、この月のシフトが作られているか確かめてください）。</p>';
@@ -1059,7 +1060,7 @@ function tlHtml(ds,sd,schedules){
   const d=new Date(ds+'T00:00:00');
   const head=`<tr><th class="h" style="width:130px"></th><th class="h" colspan="${hrs.length}" style="padding:0"><div style="display:flex">${hrs.map(h=>`<div style="flex:1;border-left:1px solid #bbb">${h}時</div>`).join('')}</div></th></tr>`;
   const grid=`background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(${100/hrs.length}% - 1px),#ddd calc(${100/hrs.length}% - 1px),#ddd ${100/hrs.length}%)`;
-  const body=list.map(r=>`<tr class="${r.kind==='cook'?'cook':r.kind==='nurse'?'nurse':''}"><td class="nm"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></td><td class="bar" colspan="${hrs.length}" style="${grid}">${r.blocks.map(b=>`<div class="b ${b.cls==='day'||b.cls==='visit'||b.cls==='nurse'||b.cls==='cook'||b.cls==='plan'?b.cls:b.cls}" style="${pos(b)}" title="${esc(`${Math.floor(b.s/60)}:${pad(b.s%60)}-${Math.floor(b.e/60)}:${pad(b.e%60)} ${b.label||''}`)}">${esc(b.label||'')}</div>`).join('')}</td></tr>`).join('');
+  const body=list.map(r=>`<tr class="${r.kind==='cook'?'cook':r.kind==='nurse'?'nurse':''}"><td class="nm"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></td><td class="bar" colspan="${hrs.length}" style="${grid}">${r.blocks.map(b=>`<div class="b ${b.cls}${b.e-b.s<=30?' sm':''}" style="${pos(b)}" title="${esc(`${Math.floor(b.s/60)}:${pad(b.s%60)}-${Math.floor(b.e/60)}:${pad(b.e%60)} ${b.label||''}`)}">${esc(b.label||'')}</div>`).join('')}</td></tr>`).join('');
   const crow=`<tr class="cnt"><td class="nm">デイにいる介護職員</td><td colspan="${hrs.length}" style="padding:0"><div style="display:flex">${cnt.map(n=>`<div style="flex:1;border-left:1px solid #e3e3e3;line-height:20px" class="${n<2?'vlo':n<3?'lo':''}">${n}</div>`).join('')}</div></td></tr>`;
   return `<div class="tl"><h2>${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）　職員の1日の予定</h2><div class="tlsub">カイテク：${esc(kaitek||'なし')}</div>
   <div class="tlleg">色：<b>訪問＝緑（訪問介護）・紫（訪問看護）</b>（利用者の名字）　オレンジ＝デイ（早番・遅番など）　うす緑＝訪問の勤務　赤＝個別機能訓練　灰色＝休憩（1時間）　茶＝調理　水色＝手入力の予定。下の段の数字＝その10分にデイにいる介護職員（3人より少ないとオレンジ、2人より少ないと赤）</div>
