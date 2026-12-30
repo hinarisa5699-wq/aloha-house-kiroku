@@ -1033,6 +1033,12 @@ function tlHtml(ds,sd,schedules){
     const lab=(cls==='hr'?'機能訓練 ':'')+(resName(s['利用者ID'])||s['氏名']||'')+(cls==='ho'?' '+kindName(s['種別']):'');
     for(const w of who){ const nw=tlNorm(w); let st=staff.find(x=>tlNorm(x.name)===nw); if(!st&&nw){ const c=staff.filter(x=>tlNorm(x.name).startsWith(nw)); if(c.length===1) st=c[0]; } /* 「菊地」のように名字だけの担当も、同じ名字が1人ならその人の行へ */ const r=rowOf(st?st.name:w,st); if(!r.kind) r.kind=cls==='hn'||cls==='hr'?'nurse':'visit'; add(r,cls,s['開始'],e,lab.trim()||kindName(s['種別'])); } }
   // 休憩・訪問などが上に重なる勤務の帯は、すき間ごとに分けて、それぞれに名前を出す（重なりで「遅番」などが隠れないように）
+  // 手入力の予定のうち「〇〇様」の訪問は、水色ではなく訪問の色にする（2026/12/30「何色が訪問？わかりにくい」）
+  //   末尾が「介護」「医療」＝訪問看護（紫）、それ以外の「様」＝訪問介護（緑）。表示は名字だけ。同じ時間の訪問がもうあれば重ねない
+  for(const r of rows.values()){ const hs=r.blocks.filter(b=>/^(hv|hn|hr|ho)$/.test(b.cls));
+    r.blocks=r.blocks.filter(b=>{ if(b.cls!=='plan'||!/様/.test(b.label||'')) return true;
+      if(hs.some(h=>h.s<b.e&&b.s<h.e)) return false;
+      b.cls=/(介護|医療)\s*$/.test(b.label)?'hn':'hv'; b.label=String(b.label).replace(/^\s*\d{1,2}:\d{2}(\s*[-〜~～]\s*\d{1,2}:\d{2})?\s*/,'').split(/[\s　]/)[0].replace(/様.*$/,''); return true; }); }
   for(const r of rows.values()){ const over=r.blocks.filter(b=>/^(brk|hv|hn|hr|ho)$/.test(b.cls)); const out=[];
     for(const b of r.blocks){ if(/^(brk|hv|hn|hr|ho)$/.test(b.cls)){ out.push(b); continue; } let segs=[[b.s,b.e]];
       for(const o of over){ segs=segs.flatMap(([a,z])=>o.e<=a||o.s>=z?[[a,z]]:[[a,o.s],[o.e,z]].filter(([x,y])=>y>x)); }
@@ -1051,12 +1057,12 @@ function tlHtml(ds,sd,schedules){
   const cnt=slots.map(t=>care.filter(r=>r.blocks.some(b=>b.cls==='day'&&b.s<=t&&t<b.e)&&!r.blocks.some(b=>/^(brk|hv|hn|hr|ho|visit)$/.test(b.cls)&&b.s<=t&&t<b.e)).length);
   const kaitek=list.filter(r=>/カイテク/.test(r.name)).map(r=>r.sub).join('、');
   const d=new Date(ds+'T00:00:00');
-  const head=`<tr><th class="h" style="width:96px"></th><th class="h" colspan="${hrs.length}" style="padding:0"><div style="display:flex">${hrs.map(h=>`<div style="flex:1;border-left:1px solid #bbb">${h}時</div>`).join('')}</div></th></tr>`;
+  const head=`<tr><th class="h" style="width:130px"></th><th class="h" colspan="${hrs.length}" style="padding:0"><div style="display:flex">${hrs.map(h=>`<div style="flex:1;border-left:1px solid #bbb">${h}時</div>`).join('')}</div></th></tr>`;
   const grid=`background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(${100/hrs.length}% - 1px),#ddd calc(${100/hrs.length}% - 1px),#ddd ${100/hrs.length}%)`;
   const body=list.map(r=>`<tr class="${r.kind==='cook'?'cook':r.kind==='nurse'?'nurse':''}"><td class="nm"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></td><td class="bar" colspan="${hrs.length}" style="${grid}">${r.blocks.map(b=>`<div class="b ${b.cls==='day'||b.cls==='visit'||b.cls==='nurse'||b.cls==='cook'||b.cls==='plan'?b.cls:b.cls}" style="${pos(b)}" title="${esc(`${Math.floor(b.s/60)}:${pad(b.s%60)}-${Math.floor(b.e/60)}:${pad(b.e%60)} ${b.label||''}`)}">${esc(b.label||'')}</div>`).join('')}</td></tr>`).join('');
   const crow=`<tr class="cnt"><td class="nm">デイにいる介護職員</td><td colspan="${hrs.length}" style="padding:0"><div style="display:flex">${cnt.map(n=>`<div style="flex:1;border-left:1px solid #e3e3e3;line-height:20px" class="${n<2?'vlo':n<3?'lo':''}">${n}</div>`).join('')}</div></td></tr>`;
   return `<div class="tl"><h2>${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）　職員の1日の予定</h2><div class="tlsub">カイテク：${esc(kaitek||'なし')}</div>
-  <div class="tlleg">色：オレンジ＝デイ（早番・遅番など）　うす緑＝訪問の勤務　緑＝訪問介護（利用者名）　紫＝訪問看護　赤＝個別機能訓練　灰色＝休憩（1時間）　茶＝調理　水色＝手入力の予定。下の段の数字＝その10分にデイにいる介護職員（3人より少ないとオレンジ、2人より少ないと赤）</div>
+  <div class="tlleg">色：<b>訪問＝緑（訪問介護）・紫（訪問看護）</b>（利用者の名字）　オレンジ＝デイ（早番・遅番など）　うす緑＝訪問の勤務　赤＝個別機能訓練　灰色＝休憩（1時間）　茶＝調理　水色＝手入力の予定。下の段の数字＝その10分にデイにいる介護職員（3人より少ないとオレンジ、2人より少ないと赤）</div>
   <table>${head}${body}${crow}${head}</table>
   <div class="tlfoot">出どころ：シフト自動作成くん（${esc(sd.fetched_at||'')}読み込み${sd.confirmed?'・確定済み':'・未確定'}）・アロハハウスアプリの予定（訪問介護・訪問看護はアロハハウス入居者の分だけ）。休憩はシフトに入っている時間だけ表示しています。</div></div>`;
 }
