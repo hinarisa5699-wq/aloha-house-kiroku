@@ -724,6 +724,7 @@ $('#sAdd').onclick=async()=>{
   inp.value=LS('hc_ext_id')||DEF; const upd=()=>{ a.href='chrome-extension://'+curId()+'/sync.html'; }; upd();
   inp.onchange=()=>{ LSs('hc_ext_id',inp.value.trim()); upd(); };
   const isPcChrome=/Chrome/.test(navigator.userAgent)&&!/Mobile|Android|iPhone|iPad/.test(navigator.userAgent);
+  if(!isPcChrome){ a.style.display='none'; if(st) st.textContent='カイポケからの取り込みはパソコンのChromeで行います'; } // スマホでは取り込み（更新）のボタンを出さない 2026/12/31
   // 接続確認（拡張機能が入っていて動いているか）
   const ping=()=>new Promise(res=>{ if(!isPcChrome||!(window.chrome&&chrome.runtime&&chrome.runtime.sendMessage)) return res(null); try{ chrome.runtime.sendMessage(curId(),{type:'ping'},r=>{ if(chrome.runtime.lastError||!r||!r.ok) res(false); else res(r); }); }catch(e){ res(false); } });
   const showStat=async()=>{ if(!st||!isPcChrome) return; const r=await ping(); st.textContent=r?`拡張機能 v${r.version||''} 接続OK`:'拡張機能が見つかりません（chrome://extensions で「アロハハウス カイポケ記録同期」が有効か確認。入れ直したときはこのページを一度再読み込み）'; st.style.color=r?'#2e7d32':'#b3261e'; };
