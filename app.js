@@ -1038,6 +1038,8 @@ function tlHtml(ds,sd,schedules,pv){
     for(const w of who){ const nw=tlNorm(w); let st=staff.find(x=>tlNorm(x.name)===nw); if(!st&&nw){ const c=staff.filter(x=>tlNorm(x.name).startsWith(nw)); if(c.length===1) st=c[0]; } /* 「菊地」のように名字だけの担当も、同じ名字が1人ならその人の行へ */ const r=rowOf(st?st.name:w,st); if(!r.kind) r.kind=cls==='hn'||cls==='hr'?'nurse':'visit'; add(r,cls,s['開始'],e,lab.trim()||kindName(s['種別'])); } }
   // 休憩・訪問などが上に重なる勤務の帯は、すき間ごとに分けて、それぞれに名前を出す（重なりで「遅番」などが隠れないように）
   // ポータル（カイポケ取り込み）のその日の訪問看護・訪問介護：入居者以外の訪問も職員の行に出す（2026/12/31「佐藤邦子さんの訪問が時間軸にない」）
+  // ポータルに訪問がある職員は、シフト自動作成くんの「〇〇様」の予定（読み込みが古いことがある）を使わず、ポータルの時間にそろえる
+  { const pvStaff=new Set((pv||[]).map(v=>tlNorm(v.staff))); for(const r of rows.values()){ if(pvStaff.has(r.key)) r.blocks=r.blocks.filter(b=>!(b.cls==='plan'&&/様/.test(b.label||''))); } }
   for(const v of (pv||[])){ const nv=tlNorm(v.staff); const st=staff.find(x=>tlNorm(x.name)===nv); if(!st||nv==='前垣茜') continue;
     const s=tlMin(v.start), e=tlMin(v.end); if(s==null||e==null||e<=s) continue; const r=rowOf(st.name,st);
     if(r.blocks.some(b=>/^(hv|hn|hr|ho)$/.test(b.cls)&&b.s<e&&s<b.e)) continue; /* 入居者の訪問として入っていれば重ねない */
