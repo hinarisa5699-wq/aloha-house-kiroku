@@ -215,7 +215,7 @@ const PORTAL_API='https://script.google.com/macros/s/AKfycbzqLpjhu6GyK_JWsHLI6E_
 const lwT=ms=>{ const d=new Date(ms); return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 function portalKey(){ const r=(D.profiles||[]).find(p=>p['利用者ID']===''&&p['キー']==='portal_key'); let v=''; try{ v=r?JSON.parse(r['値']):''; }catch(e){ v=r?r['値']:''; } return LS('hc_portal_k')||v||''; }
 async function portalKeySync(){ const k=LS('hc_portal_k'); const r=(D.profiles||[]).find(p=>p['利用者ID']===''&&p['キー']==='portal_key'); if(k&&!r){ try{ await api('saveProfile',{residentId:'',key:'portal_key',value:k}); D.profiles.push({'利用者ID':'','キー':'portal_key','値':JSON.stringify(k)}); }catch(e){} } } // ポータルから開いた端末の合言葉を、共有タブレットでも使えるように保存
-async function portalApi(action,params){ if(RO()&&!/^(kakuninByDate|houseUsers)$/.test(action)) throw new Error('閲覧のみです'); const key=portalKey(); if(!key) throw new Error('ポータルの合言葉がありません（一度ポータルからこのアプリを開いてください）');
+async function portalApi(action,params){ if(RO()&&!/^(kakuninByDate|houseUsers|staffVisitsByDate|kpRequestKey|kpRequestStatusKey)$/.test(action)) throw new Error('閲覧のみです'); const key=portalKey(); if(!key) throw new Error('ポータルの合言葉がありません（一度ポータルからこのアプリを開いてください）');
   const r=await fetch(PORTAL_API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(Object.assign({action,key},params||{}))}); const j=JSON.parse(await r.text()); if(!j.ok) throw new Error(j.error||'エラー'); return j.data; }
 // 「知らせる」：日誌を書いたあと、ポータルのやることに「確認事項があります」を出す（今すぐ／予約）
 async function openKK(rid){ staffExpire(); const r=rid?D.residents.find(x=>x.id===rid):HOUSE_R; if(!r) return; let ov=$('#kkOv'); if(!ov){ ov=document.createElement('div'); ov.id='kkOv'; ov.className='ov'; document.body.appendChild(ov); }
@@ -628,8 +628,9 @@ async function renderList(){
   } else if(mode==='tline'){
     // 職員の1日の予定（時間軸）2026-12-05：シフト自動作成くんの勤務＋この日の予定（訪介・訪看・機能訓練の担当）を1枚に
     const ym=D.date.slice(0,7); const sd=tlShiftCache(ym);
-    out.innerHTML=`<div class="tlbar"><button class="btn" id="tlLoad" style="flex:none">シフト自動作成くんを読み込む（更新）</button><span class="muted" id="tlSt">${sd?`読み込み：${esc(sd.fetched_at||'')}${sd.confirmed?'（確定済み）':'（未確定）'}`:'まだ読み込んでいません。左のボタンを押してください。'}</span></div><div id="tlOut">${sd?tlHtml(D.date,sd,D.day.schedules||[],TL_PV[D.date]):''}</div>`;
+    out.innerHTML=`<div class="tlbar"><button class="btn" id="tlLoad" style="flex:none">シフト自動作成くんを読み込む（更新）</button><button class="btn" id="tlKp" style="flex:none;background:#1f7a3a">カイポケから更新をお願いする</button><span class="muted" id="tlKpSt"></span><span class="muted" id="tlSt">${sd?`読み込み：${esc(sd.fetched_at||'')}${sd.confirmed?'（確定済み）':'（未確定）'}`:'まだ読み込んでいません。左のボタンを押してください。'}</span></div><div id="tlOut">${sd?tlHtml(D.date,sd,D.day.schedules||[],TL_PV[D.date]):''}</div>`;
     if(sd){ const ds0=D.date; tlPv(ds0).then(pv=>{ if(D.date===ds0&&$('#tlOut')&&pv.length) $('#tlOut').innerHTML=tlHtml(ds0,sd,D.day.schedules||[],pv); }); }
+    tlKpBind();
     $('#tlLoad').onclick=async()=>{ const b=$('#tlLoad'); b.disabled=true; $('#tlSt').textContent='シフト自動作成くんから読み込み中…（はじめは1分ほどかかることがあります）';
       try{ const j=await tlFetch(ym); const pv=await tlPv(D.date,true); $('#tlSt').textContent=`読み込み：${j.fetched_at||''}${j.confirmed?'（確定済み）':'（未確定）'}`; $('#tlOut').innerHTML=tlHtml(D.date,j,D.day.schedules||[],pv); toast('シフトを読み込みました'); }
       catch(e){ $('#tlSt').textContent='読み込めませんでした: '+e.message; } finally{ b.disabled=false; } };
@@ -999,6 +1000,20 @@ $$('#serve button,#large button,#cancelF button').forEach(b=>b.onclick=()=>b.cla
 const TL_SHIFT_URL='https://shift-app.hinarisa5699.workers.dev';
 const TL_MEM={};
 function tlShiftCache(ym){ if(TL_MEM[ym]) return TL_MEM[ym]; try{ const v=JSON.parse(localStorage.getItem('hc_tl_'+ym)||'null'); if(v&&v.ok){ TL_MEM[ym]=v; return v; } }catch(e){} return null; }
+// 時間軸の「カイポケから更新をお願いする」：押すと、前垣のパソコンでカイポケからの更新（ポータル）が始まる。終わったら時間軸を読み直す 2027/01/02「時間軸も」
+let TL_KP_T=0;
+function tlKpText(q){ if(!q) return ''; const hm=x=>x?new Date(x).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
+  if(q.state==='waiting') return `${hm(q.at)}にお願いしました。前垣のパソコンが受け取るのを待っています…`;
+  if(q.state==='running') return `${hm(q.startAt)}から更新中です（10分ほどかかります）…`;
+  if(q.state==='done') return `${hm(q.doneAt)}に更新が終わりました`;
+  return '更新が止まりました：'+(q.msg||''); }
+function tlKpBind(){ const b=$('#tlKp'), st=$('#tlKpSt'); if(!b) return;
+  const paint=q=>{ const el=$('#tlKpSt'), bb=$('#tlKp'); if(el) el.textContent=tlKpText(q); if(bb) bb.disabled=!!(q&&(q.state==='waiting'||q.state==='running')); };
+  const watch=()=>{ clearInterval(TL_KP_T); let was=''; TL_KP_T=setInterval(async()=>{ if(!$('#tlKp')){ clearInterval(TL_KP_T); return; } let q=null; try{ q=await portalApi('kpRequestStatusKey',{}); }catch(e){ return; } paint(q);
+      if(q&&q.state==='done'&&was&&was!=='done'){ clearInterval(TL_KP_T); try{ const pv=await tlPv(D.date,true); const sd=tlShiftCache(D.date.slice(0,7)); if(sd&&$('#tlOut')) $('#tlOut').innerHTML=tlHtml(D.date,sd,D.day.schedules||[],pv); toast('カイポケからの更新が終わりました'); }catch(e){} }
+      if(q&&(q.state==='done'||q.state==='error')&&!was) clearInterval(TL_KP_T); was=q?q.state:''; },20000); };
+  portalApi('kpRequestStatusKey',{}).then(q=>{ paint(q); if(q&&(q.state==='waiting'||q.state==='running')) watch(); }).catch(()=>{});
+  b.onclick=async()=>{ b.disabled=true; try{ const q=await portalApi('kpRequestKey',{by:(LS('hc_staff')||'アロハハウスアプリ')}); paint(q); watch(); }catch(e){ b.disabled=false; toast('お願いできませんでした: '+e.message); } }; }
 async function tlFetch(ym){ const [y,m]=ym.split('-').map(Number); let r;
   try{ r=await fetch(`${TL_SHIFT_URL}/api/kiroku/day-shifts/${y}/${m}?token=${encodeURIComponent(cfg.token||'')}`,{cache:'no-store'}); }catch(e){ throw new Error('シフト自動作成くんにつながりませんでした（しばらくしてもう一度押してください）'); }
   let j=null; try{ j=await r.json(); }catch(e){}
@@ -1035,7 +1050,7 @@ function tlHtml(ds,sd,schedules,pv){
     const c=String(s['内容']||''); const cls=/機能訓練/.test(c)?'hr':s['種別']==='訪介'?'hv':(s['種別']==='訪看'||s['種別']==='訪リハ')?'hn':'ho';
     let e=s['終了']; if(!e){ const m=tlMin(s['開始'])+30; e=`${Math.floor(m/60)}:${pad(m%60)}`; }
     const lab=(cls==='hr'?'機能訓練 ':'')+(resName(s['利用者ID'])||s['氏名']||'')+(cls==='ho'?' '+kindName(s['種別']):'');
-    for(const w of who){ const nw=tlNorm(w); let st=staff.find(x=>tlNorm(x.name)===nw); if(!st&&nw){ const c=staff.filter(x=>tlNorm(x.name).startsWith(nw)); if(c.length===1) st=c[0]; } /* 「菊地」のように名字だけの担当も、同じ名字が1人ならその人の行へ */ const r=rowOf(st?st.name:w,st); if(!r.kind) r.kind=cls==='hn'||cls==='hr'?'nurse':'visit'; add(r,cls,s['開始'],e,lab.trim()||kindName(s['種別'])); } }
+    for(const w of who){ const nw=tlNorm(w); let st=staff.find(x=>tlNorm(x.name)===nw); if(!st&&nw){ const c=staff.filter(x=>tlNorm(x.name).startsWith(nw)&&tlNorm(x.name)!=='前垣茜'); if(c.length===1) st=c[0]; } /* 前垣茜さんは時間軸に出さないので、「前垣」は前垣祐輔さん（2027/01/02「重複してる予定にイライラする」：「前垣」の行が別にできて同じ訪問が2回出ていた） */ /* 「菊地」のように名字だけの担当も、同じ名字が1人ならその人の行へ */ const r=rowOf(st?st.name:w,st); if(!r.kind) r.kind=cls==='hn'||cls==='hr'?'nurse':'visit'; add(r,cls,s['開始'],e,lab.trim()||kindName(s['種別'])); } }
   // 休憩・訪問などが上に重なる勤務の帯は、すき間ごとに分けて、それぞれに名前を出す（重なりで「遅番」などが隠れないように）
   // ポータル（カイポケ取り込み）のその日の訪問看護・訪問介護：入居者以外の訪問も職員の行に出す（2026/12/31「佐藤邦子さんの訪問が時間軸にない」）
   // ポータルに訪問がある職員は、シフト自動作成くんの「〇〇様」の予定（読み込みが古いことがある）を使わず、ポータルの時間にそろえる
@@ -1051,6 +1066,8 @@ function tlHtml(ds,sd,schedules,pv){
     r.blocks=r.blocks.filter(b=>{ if(b.cls!=='plan') return true; const t0=String(b.label||'').replace(/^\s*\d{1,2}:\d{2}(\s*[-〜~～]\s*\d{1,2}:\d{2})?\s*/,''); if(!/^[^\s　（(／/]+[\s　]+[^\s　（(]+様/.test(t0)) return true; /* 「水越 大一郎様 介護」の形だけ（送迎先などは対象外） */
       if(hs.some(h=>h.s<b.e&&b.s<h.e)) return false;
       b.cls=/(介護|医療)\s*$/.test(b.label)?'hn':'hv'; b.label=String(b.label).replace(/^\s*\d{1,2}:\d{2}(\s*[-〜~～]\s*\d{1,2}:\d{2})?\s*/,'').split(/[\s　]/)[0].replace(/様.*$/,''); return true; }); }
+  // 同じ人の行で、同じ利用者・重なる時間の訪問が2つあれば1つにする（取り込みが重なったときなど）2027/01/02
+  for(const r of rows.values()){ const keep=[]; for(const b of r.blocks){ if(/^(hv|hn|hr|ho)$/.test(b.cls)&&keep.some(k=>/^(hv|hn|hr|ho)$/.test(k.cls)&&k.label===b.label&&k.s<b.e&&b.s<k.e)) continue; keep.push(b); } r.blocks=keep; }
   for(const r of rows.values()){ const over=r.blocks.filter(b=>/^(brk|hv|hn|hr|ho)$/.test(b.cls)); const out=[];
     for(const b of r.blocks){ if(/^(brk|hv|hn|hr|ho)$/.test(b.cls)){ out.push(b); continue; } let segs=[[b.s,b.e]];
       for(const o of over){ segs=segs.flatMap(([a,z])=>o.e<=a||o.s>=z?[[a,z]]:[[a,o.s],[o.e,z]].filter(([x,y])=>y>x)); }
