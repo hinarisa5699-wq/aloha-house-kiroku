@@ -79,9 +79,9 @@ async function boot(){ document.body.classList.toggle('ro',RO());
   // オンコール報告を、職員・入居者の読み込み前に開いたとき（スマホで最初に開いた直後など）、読み込めたら選択肢を入れ直す 2026/12/10
   const ocRefill=()=>{ const os=$('#ocStaff'); if(os&&os.options.length<=1&&D.staff.length){ const cur=LS('hc_staff')||''; os.innerHTML='<option value="">（選択）</option>'+D.staff.map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join(''); os.dispatchEvent(new Event('change')); }
     document.querySelectorAll('#ocOv select[data-k="rid"]').forEach(sel=>{ if(sel.options.length<=1&&D.residents.length){ const v=sel.value; sel.innerHTML='<option value="">（入居者を選ぶ）</option>'+D.residents.map(r=>`<option value="${r.id}">${esc(r['部屋'])} ${esc(r['氏名'])}</option>`).join(''); sel.value=v; } }); };
-  try{ const cb=JSON.parse(LS('hc_cache_boot')||'null'), cd=dayCacheGet(D.date); if(cb&&cb.residents){ applyBoot(cb); if(cd){ D.day=cd; renderToday(); $('#ttl').textContent+='（更新中…）'; } } }catch(e){}
+  try{ const cb=JSON.parse(LS('hc_cache_boot')||'null'), cd=dayCacheGet(D.date); if(cb&&cb.residents){ applyBoot(cb); if(cd){ D.day=schDedupe(cd); renderToday(); $('#ttl').textContent+='（更新中…）'; } } }catch(e){}
   const slow=setTimeout(()=>{ if(/読み込み中/.test($('#todayList').textContent)) $('#todayList').innerHTML='<div class="card">読み込みに時間がかかっています。通信状況を確認して、少し待つか<button class="btn" type="button" onclick="location.reload()">再読み込み</button>してください。</div>'; },15000);
-  try{ busy(true); const b=await api('init',{date:D.date}); const d=b.day; delete b.day; applyBoot(b); LSs('hc_cache_boot',JSON.stringify(b)); showAiStatus(); portalKeySync().then(portalFill); if(window._openPanel==='diary'){ window._openPanel=''; $('#dMode').value='day'; show('diary'); } D.day=d; dayCachePut(D.date,d); renderToday(); loadBowel(); loadOcPrev(); if($('#p-entry').classList.contains('on')) renderEntry(); if($('#p-list').classList.contains('on')) renderList(); clearTimeout(slow); }
+  try{ busy(true); const b=await api('init',{date:D.date}); const d=b.day; delete b.day; applyBoot(b); LSs('hc_cache_boot',JSON.stringify(b)); showAiStatus(); portalKeySync().then(portalFill); if(window._openPanel==='diary'){ window._openPanel=''; $('#dMode').value='day'; show('diary'); } D.day=schDedupe(d); dayCachePut(D.date,d); renderToday(); loadBowel(); loadOcPrev(); if($('#p-entry').classList.contains('on')) renderEntry(); if($('#p-list').classList.contains('on')) renderList(); clearTimeout(slow); }
   catch(e){ $('#todayList').innerHTML=`<div class="card">接続できません：${e.message}<br><span class="muted">設定を確認してください</span></div>`; }
   finally{ busy(false); }
 }
@@ -93,8 +93,8 @@ let _loadSeq=0;
 function resFilter(){ const act=D._act||D.residents||[]; D.activeResidents=act; D.residents=act.filter(r=>!r['入居日']||r['入居日']<=D.date); }
 async function loadDay(){ resFilter();
   const seq=++_loadSeq; const want=D.date;
-  const c=dayCacheGet(want); if(c){ D.day=c; renderToday(); if($('#p-entry').classList.contains('on')) renderEntry(); if($('#p-list').classList.contains('on')) renderList(); $('#ttl').textContent+='（更新中…）'; }
-  try{ busy(true); const d=await api('day',{date:want}); if(seq!==_loadSeq||want!==D.date) return; D.day=d; dayCachePut(want,d); renderToday(); loadBowel(); loadOcPrev(); if($('#p-entry').classList.contains('on')) renderEntry(); if($('#p-list').classList.contains('on')) renderList(); }
+  const c=dayCacheGet(want); if(c){ D.day=schDedupe(c); renderToday(); if($('#p-entry').classList.contains('on')) renderEntry(); if($('#p-list').classList.contains('on')) renderList(); $('#ttl').textContent+='（更新中…）'; }
+  try{ busy(true); const d=await api('day',{date:want}); if(seq!==_loadSeq||want!==D.date) return; D.day=schDedupe(d); dayCachePut(want,d); renderToday(); loadBowel(); loadOcPrev(); if($('#p-entry').classList.contains('on')) renderEntry(); if($('#p-list').classList.contains('on')) renderList(); }
   catch(e){ if(seq===_loadSeq) toast('読み込み失敗: '+e.message); } finally{ if(seq===_loadSeq) busy(false); }
 }
 const mealOf=(rid,meal)=>D.day.meals.find(m=>m['利用者ID']===rid&&m['食事']===meal);
@@ -128,6 +128,20 @@ function chip(m,lb){ const L=lb?`<b class="cl">${lb}</b>`:'';
   const c=sym?'sym':(st<=5||sd<=5)?'low':'done';
   return `<span class="chip ${c}">${L}${c==='done'?'✓':''}${m['主食']}/${m['副食']}${m['汁物']&&m['汁物']!=='なし'?'/'+m['汁物']:''}${m['服薬']==='済'?' 薬✓'+(m['服薬時刻']||''):m['服薬']==='未'?' 薬未':''}</span>`;
 }
+// 同じ予定が2回出ないようにする（2027/01/02「重複してる予定にイライラする」）
+// ポータルのトーク（出所：LINE）から拾った予定が、カイポケの予定や手入力の予定と同じ人・同じ種類・同じ時間帯（30分以内）で重なるときは1行にまとめる。
+// トークの文に、元の予定にない言葉があれば「連絡：…」として同じ行に残す（消さない）。トーク同士で同じ人・種類・開始時刻のものも1行にまとめる
+function schDedupe(day){ if(!day||!Array.isArray(day.schedules)||day._dd) return day;
+  const m=t=>{ const x=String(t||'').match(/^(\d{1,2}):(\d{2})/); return x?(+x[1])*60+(+x[2]):null; };
+  const norm=t=>String(t||'').replace(/[\s　（）()・、。,.／/]/g,'');
+  const isLine=s=>s['出所']==='LINE';
+  const main=day.schedules.filter(s=>!isLine(s)), lines=day.schedules.filter(isLine), out=main.slice();
+  for(const L of lines){ const ls=m(L['開始']);
+    const hit=ls==null?null:out.find(o=>o!==L&&o['利用者ID']===L['利用者ID']&&o['種別']===L['種別']&&m(o['開始'])!=null&&Math.abs(m(o['開始'])-ls)<=30&&(!isLine(o)||m(o['開始'])===ls));
+    if(!hit){ out.push(L); continue; }
+    const lc=String(L['内容']||''), hc=String(hit['内容']||'');
+    if(lc&&!norm(hc).includes(norm(lc))){ const nm=Object.assign({},hit); nm['内容']=hc+(hc?'　':'')+'連絡：'+lc; out[out.indexOf(hit)]=nm; } }
+  day.schedules=out; day._dd=true; return day; }
 // 今日の予定（全員分を時刻順に一覧）
 function renderTodaySch(){
   const el=$('#todaySch'); if(!el) return;
